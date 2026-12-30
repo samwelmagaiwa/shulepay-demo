@@ -867,6 +867,7 @@ export default {
   },
   staff: {
     add:                 'Ongeza Mfanyakazi',
+    total:               'Wafanyakazi Wote',
     edit:                'Hariri Mfanyakazi',
     role:                'Jukumu',
     allRoles:            'Jukumu Lote',

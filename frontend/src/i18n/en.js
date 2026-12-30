@@ -878,6 +878,7 @@ export default {
   },
   staff: {
     add:                 'Add Staff',
+    total:               'Total Staff',
     edit:                'Edit Staff',
     role:                'Role',
     allRoles:            'All Roles',

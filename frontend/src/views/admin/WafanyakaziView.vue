@@ -1,11 +1,14 @@
 ﻿<script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useSchoolStore } from '@/stores/school'
 import { ROLES, getRoleLabel, getRoleIcon, getRoleBadgeColor, getRolesForLevel } from '@/utils/roles'
+import XStats from '@/components/XStats.vue'
+import XBar from '@/components/XBar.vue'
+import XGrid from '@/components/XGrid.vue'
 
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -71,6 +74,59 @@ const filtered = computed(() => {
   return list
 })
 
+// ── Grid ──────────────────────────────────────────────────────────────────────
+const page = ref(1)
+const perPage = ref('20')
+const lastPage = computed(() => Math.max(1, Math.ceil(filtered.value.length / Number(perPage.value))))
+const currentPage = computed(() => Math.min(page.value, lastPage.value))
+const pageRows = computed(() => {
+  const size = Number(perPage.value)
+  return filtered.value.slice((currentPage.value - 1) * size, currentPage.value * size)
+})
+const meta = computed(() => ({
+  total: filtered.value.length, last_page: lastPage.value, per_page: Number(perPage.value), current_page: currentPage.value,
+}))
+watch([search, filterRole, perPage], () => { page.value = 1 })
+
+const selId = ref(null)
+// Only a row that is on screen can be acted on from the toolbar.
+const sel = computed(() => pageRows.value.find(u => u.id === selId.value) || null)
+
+const actions = computed(() => [
+  { key: 'edit', label: `✏️ ${t('common.edit')}`, run: openEdit },
+  ...(auth.isOwner || auth.isSuperAdmin
+    ? [{ key: 'access', label: `🏫 ${t('staff.manageAccess')}`, run: openAccess }]
+    : []),
+  { key: 'delete', label: `🗑️ ${t('common.delete')}`, run: u => { confirmDelete.value = u }, danger: true },
+])
+const menuFor = () => actions.value
+
+const columns = computed(() => [
+  { key: 'name', label: t('common.name'), w: 'minmax(170px, 1.8fr)' },
+  { key: 'email', label: t('common.email'), w: 'minmax(170px, 2fr)' },
+  { key: 'phone', label: t('common.phone'), w: 'minmax(110px, 1fr)' },
+  { key: 'role', label: t('staff.role'), w: 'minmax(190px, 1.7fr)' },
+  { key: 'school', label: t('common.school'), w: 'minmax(150px, 1.5fr)' },
+])
+
+const hasRole = (user, role) => !!user.roles?.some(r => r.name === role)
+const TONES = { info: 'blue', primary: 'blue', warning: 'amber', success: 'green', danger: 'red' }
+const resetFilters = () => { search.value = ''; filterRole.value = '' }
+const filtersActive = computed(() => !!(search.value || filterRole.value))
+
+// The total, then one card per role (the counts ignore the search and filter).
+const cards = computed(() => {
+  const staff = users.value.filter(u => u.roles?.some(r => !EXCLUDED_ROLES.includes(r.name)))
+  return [
+    { label: t('staff.total'), value: staff.length, tone: 'blue' },
+    ...ALL_ROLES.value.map(r => ({
+      label: `${r.icon} ${getRoleLabel(r.value)}`,
+      value: staff.filter(u => hasRole(u, r.value)).length,
+      tone: TONES[getRoleBadgeColor(r.value)] ?? 'gray',
+    })),
+  ]
+})
+
 // ── Helpers (delegated to central role registry) ──────────────────────────────
 const roleLabel      = getRoleLabel
 const roleIcon       = getRoleIcon
@@ -82,15 +138,29 @@ function schoolName(schoolId) {
 }
 
 // ── Data loading ──────────────────────────────────────────────────────────────
+// The API pages the list; search, filter and counts need all of it.
+async function fetchAllUsers() {
+  const all = []
+  let page = 1
+  let lastPage = 1
+  do {
+    const { data } = await api.get('/users', { params: { page } })
+    all.push(...(data.data ?? data))
+    lastPage = data.last_page ?? 1
+    page += 1
+  } while (page <= lastPage)
+  return all
+}
+
 async function fetchData() {
   loading.value = true
   error.value   = ''
   try {
-    const [usersRes, schoolsRes] = await Promise.all([
-      api.get('/users'),
+    const [allUsers, schoolsRes] = await Promise.all([
+      fetchAllUsers(),
       api.get('/schools'),
     ])
-    users.value   = usersRes.data.data ?? usersRes.data
+    users.value   = allUsers
     schools.value = schoolsRes.data.data ?? schoolsRes.data
   } catch (e) {
     error.value = e?.response?.data?.message || 'Hitilafu wakati wa kupakia data'
@@ -244,115 +314,53 @@ async function deleteUser() {
 </script>
 
 <template>
-  <CContainer fluid class="py-3">
+  <CContainer fluid class="xg-page">
 
-    <!-- Toolbar -->
-    <CCard class="border-0 shadow-sm mb-3">
-      <CCardBody class="py-2">
-        <div class="d-flex align-items-center gap-2 flex-wrap">
+    <XStats :cards="cards" />
 
-          <!-- Role legend badges (can wrap) -->
-          <div class="d-flex flex-wrap gap-1 align-items-center flex-grow-1">
-            <span v-for="r in ALL_ROLES" :key="r.value"
-              class="badge rounded-pill px-2 py-1"
-              :class="'bg-' + roleBadgeColor(r.value)"
-              style="font-size:.74rem; cursor:default; white-space:nowrap;">
-              {{ r.icon }} {{ roleLabel(r.value) }}
-              <span v-if="r.levels.length === 1" class="opacity-75 ms-1">
-                ({{ r.levels[0] === 'primary' ? t('common.primary') : t('common.secondary') }})
-              </span>
-            </span>
-          </div>
-
-          <!-- Right controls — never wrap -->
-          <div class="d-flex align-items-center gap-2 flex-shrink-0">
-            <CFormInput
-              v-model="search"
-              :placeholder="t('staff.searchPlaceholder')"
-              size="sm"
-              style="width:200px;"
-            />
-            <CFormSelect v-model="filterRole" size="sm" style="width:160px;">
-              <option value="">— {{ t('staff.allRoles') }} —</option>
-              <option v-for="r in ALL_ROLES" :key="r.value" :value="r.value">
-                {{ r.icon }} {{ roleLabel(r.value) }}
-              </option>
-            </CFormSelect>
-            <CButton color="success" size="sm" @click="openCreate" class="text-nowrap">
-              + {{ t('staff.add') }}
-            </CButton>
-          </div>
-
-        </div>
-      </CCardBody>
-    </CCard>
+    <XBar v-model:per-page="perPage" :meta="meta" :filters-active="filtersActive" @page="p => page = p">
+      <template #actions>
+        <CButton color="success" size="sm" class="text-nowrap" @click="openCreate">+ {{ t('staff.add') }}</CButton>
+      </template>
+      <template #filters>
+        <CFormSelect v-model="filterRole">
+          <option value="">— {{ t('staff.allRoles') }} —</option>
+          <option v-for="r in ALL_ROLES" :key="r.value" :value="r.value">{{ r.icon }} {{ roleLabel(r.value) }}</option>
+        </CFormSelect>
+        <CFormInput v-model="search" class="xg-grow" :placeholder="t('staff.searchPlaceholder')" />
+        <CButton color="secondary" variant="outline" size="sm" @click="resetFilters">{{ t('common.reset') }}</CButton>
+      </template>
+      <template #toolbar>
+        <button
+          v-for="a in actions" :key="a.key" type="button"
+          class="xg-tb-btn" :class="{ 'is-danger': a.danger }" :disabled="!sel" @click="a.run(sel)"
+        >{{ a.label }}</button>
+      </template>
+    </XBar>
 
     <!-- Error -->
-    <CAlert v-if="error" color="danger" dismissible @close="error=''">{{ error }}</CAlert>
+    <CAlert v-if="error" color="danger" class="xg-alert" dismissible @close="error=''">{{ error }}</CAlert>
 
-    <!-- Loading -->
-    <div v-if="loading" class="text-center py-5"><CSpinner /></div>
-
-    <!-- Table -->
-    <CCard v-else class="border-0 shadow-sm">
-      <CCardBody class="p-0">
-        <div class="table-responsive">
-          <CTable hover class="align-middle mb-0">
-            <CTableHead class="table-dark">
-              <CTableRow>
-                <CTableHeaderCell>{{ t('common.name') }}</CTableHeaderCell>
-                <CTableHeaderCell>{{ t('common.email') }}</CTableHeaderCell>
-                <CTableHeaderCell>{{ t('common.phone') }}</CTableHeaderCell>
-                <CTableHeaderCell>{{ t('staff.role') }}</CTableHeaderCell>
-                <CTableHeaderCell>{{ t('common.school') }}</CTableHeaderCell>
-                <CTableHeaderCell class="text-center">{{ t('common.actions') }}</CTableHeaderCell>
-              </CTableRow>
-            </CTableHead>
-            <CTableBody>
-              <CTableRow v-for="u in filtered" :key="u.id">
-                <CTableDataCell class="fw-semibold">{{ u.name }}</CTableDataCell>
-                <CTableDataCell class="text-muted">{{ u.email }}</CTableDataCell>
-                <CTableDataCell>{{ u.phone ?? '—' }}</CTableDataCell>
-                <CTableDataCell>
-                  <template v-if="u.roles?.length">
-                    <CBadge
-                      v-for="r in u.roles" :key="r.name"
-                      :color="roleBadgeColor(r.name)"
-                      class="me-1 px-2 py-1"
-                      style="font-size:.78rem;"
-                    >
-                      {{ roleIcon(r.name) }} {{ roleLabel(r.name) }}
-                    </CBadge>
-                  </template>
-                  <span v-else class="text-muted">—</span>
-                </CTableDataCell>
-                <CTableDataCell>
-                  {{ schoolName(u.school_id) }}
-                  <CBadge v-if="u.multi_school_count > 0" color="info" class="ms-1" style="font-size:.7rem;">
-                    +{{ u.multi_school_count }} {{ t('staff.extraSchools') }}
-                  </CBadge>
-                </CTableDataCell>
-                <CTableDataCell class="text-center">
-                  <div class="d-flex gap-2 justify-content-center">
-                    <CButton v-if="auth.isOwner || auth.isSuperAdmin"
-                      size="sm" color="info" variant="ghost"
-                      :title="t('staff.manageAccess')"
-                      @click="openAccess(u)">🏫</CButton>
-                    <CButton size="sm" color="warning" variant="ghost" @click="openEdit(u)">✏️</CButton>
-                    <CButton size="sm" color="danger" variant="ghost" @click="confirmDelete = u">🗑️</CButton>
-                  </div>
-                </CTableDataCell>
-              </CTableRow>
-              <CTableRow v-if="!filtered.length">
-                <CTableDataCell colspan="6" class="text-center text-muted py-4">
-                  {{ t('staff.noResults') }}
-                </CTableDataCell>
-              </CTableRow>
-            </CTableBody>
-          </CTable>
-        </div>
-      </CCardBody>
-    </CCard>
+    <XGrid
+      v-model:selected-id="selId" :columns="columns" :rows="pageRows" :loading="loading" :menu="menuFor"
+      :min-width="880" :empty="t('staff.noResults')" @open="openEdit"
+    >
+      <template #cell-name="{ row }"><span class="xg-name">{{ row.name }}</span></template>
+      <template #cell-role="{ row }">
+        <template v-if="row.roles?.length">
+          <CBadge v-for="r in row.roles" :key="r.name" :color="roleBadgeColor(r.name)" class="me-1">
+            {{ roleIcon(r.name) }} {{ roleLabel(r.name) }}
+          </CBadge>
+        </template>
+        <span v-else>—</span>
+      </template>
+      <template #cell-school="{ row }">
+        {{ schoolName(row.school_id) }}
+        <span v-if="row.multi_school_count > 0" class="xg-pill xg-pill--blue ms-1">
+          +{{ row.multi_school_count }} {{ t('staff.extraSchools') }}
+        </span>
+      </template>
+    </XGrid>
 
     <!-- Create / Edit Modal -->
     <CModal :visible="showForm" @close="showForm=false" size="lg" backdrop="static">
@@ -493,3 +501,8 @@ async function deleteUser() {
 
   </CContainer>
 </template>
+
+<style scoped>
+/* Six role cards must sit on one row from 1024px up. */
+.xg-page :deep(.xg-stat) { min-width: 135px; }
+</style>
