@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Accountant;
 use App\Http\Controllers\Controller;
 use App\Models\Discount;
 use App\Models\Invoice;
+use App\Support\Tenant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +34,7 @@ class DiscountController extends Controller
         $invoice = Invoice::with('payments')->findOrFail($data['invoice_id']);
 
         if ($data['amount_cents'] > $invoice->balanceDueCents()) {
-            return response()->json(['message' => 'Discount cannot exceed the remaining balance.'], 422);
+            return response()->json(['message' => __('messages.discount_cannot_exceed_the_remaining_balance')], 422);
         }
 
         $discount = DB::transaction(function () use ($data, $invoice) {
@@ -43,14 +44,14 @@ class DiscountController extends Controller
                 'type' => 'general',
                 'amount_cents' => $data['amount_cents'],
                 'reason' => $data['reason'],
-                'applied_by' => auth()->id(),
+                'applied_by' => Tenant::actorId(),
                 'applied_at' => now(),
             ]);
 
             // Recalculate invoice status
             $totalPaid = $invoice->payments()->sum('amount_cents');
             $totalDiscounts = $invoice->discounts()->sum('amount_cents');
-            $balance = $invoice->total_amount_cents - $totalPaid - $totalDiscounts;
+            $balance = $invoice->total_amount_cents->cents() - $totalPaid - $totalDiscounts;
 
             $invoice->update([
                 'status' => $balance <= 0 ? 'paid' : ($totalPaid > 0 ? 'partial' : 'unpaid'),
@@ -70,7 +71,7 @@ class DiscountController extends Controller
 
             $totalPaid = $invoice->payments()->sum('amount_cents');
             $totalDiscounts = $invoice->discounts()->sum('amount_cents');
-            $balance = $invoice->total_amount_cents - $totalPaid - $totalDiscounts;
+            $balance = $invoice->total_amount_cents->cents() - $totalPaid - $totalDiscounts;
 
             $invoice->update([
                 'status' => $balance <= 0 ? 'paid' : ($totalPaid > 0 ? 'partial' : 'unpaid'),

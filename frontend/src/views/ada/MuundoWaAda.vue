@@ -51,7 +51,7 @@
               <CTableDataCell>
                 {{ s.term?.name || '—' }}
                 <CBadge v-if="s.fee_mode === 'full_tuition'" color="info" class="ms-1" style="font-size:0.7rem;">
-                  {{ t('students.drawer.phaseCount', { n: s.installment_number, total: s.installments_count }) }}
+                  {{ t('students.drawer.tabInstallments') }} {{ s.installment_number }}/{{ s.installments_count }}
                 </CBadge>
               </CTableDataCell>
               <CTableDataCell>
@@ -158,7 +158,7 @@
                   type="number"
                   min="0"
                   step="100"
-                  placeholder="Mfano: 1200000"
+                  :placeholder="t('ui.muundoWaAda.example1200000')"
                 />
                 <div class="form-text">{{ t('fees.fullTuitionAmountHint') }}</div>
               </CCol>
@@ -256,7 +256,7 @@
     <CModal :visible="showDeleteModal" @close="showDeleteModal = false" size="sm" class="modal-fullscreen-sm-down">
       <CModalHeader><CModalTitle>🗑️ {{ t('common.delete') }}</CModalTitle></CModalHeader>
       <CModalBody>
-        <p class="mb-1 text-muted small">{{ t('common.confirmDelete') || 'Are you sure you want to delete?' }}</p>
+        <p class="mb-1 text-muted small">{{ t('common.confirmDelete') || t('ui.muundoWaAda.areYouSureYouWant') }}</p>
         <p class="fw-bold mb-0">{{ deleteTarget?.school_class?.name }} — {{ deleteTarget?.term?.name }}</p>
       </CModalBody>
       <CModalFooter class="gap-2">

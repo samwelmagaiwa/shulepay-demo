@@ -16,6 +16,7 @@ use App\Models\Student;
 use App\Services\Students\StudentRegistrationService;
 use App\Services\Students\StudentUpdateService;
 use App\Support\NameSearch;
+use App\Support\Tenant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -40,10 +41,16 @@ class StudentController extends Controller
 
     public function nextAdmissionNumber(Request $request): JsonResponse
     {
-        $request->validate(['school_id' => 'required|exists:schools,id']);
-        $school = School::findOrFail($request->school_id);
+        // InitializeTenancy strips school_id from tenant-mode requests, and the
+        // tenant's own school is used instead of whatever the client would have sent.
+        if ($this->isTenantMode()) {
+            $school = Tenant::school();
+        } else {
+            $request->validate(['school_id' => 'required|exists:schools,id']);
+            $school = School::findOrFail($request->school_id);
+        }
 
-        return response()->json(['admission_number' => $school->nextAdmissionNumber()]);
+        return response()->json(['admission_number' => $school?->nextAdmissionNumber()]);
     }
 
     public function index(Request $request): AnonymousResourceCollection
@@ -51,15 +58,18 @@ class StudentController extends Controller
         $query = Student::query();
 
         $user = auth()->user();
-        // Superadmin, owner, and accountant may switch school via request param or X-School-Id header
-        $requestedSchoolId = $request->filled('school_id')
-            ? $request->integer('school_id')
-            : ((int) $request->header('X-School-Id') ?: null);
+        // In tenant mode the DB is already scoped — skip all school_id filters
+        $schoolId = null;
+        if (! $this->isTenantMode()) {
+            $requestedSchoolId = $request->filled('school_id')
+                ? $request->integer('school_id')
+                : ((int) $request->header('X-School-Id') ?: null);
 
-        if ($user->hasRole('superadmin') || $user->hasRole('owner') || $user->hasRole('accountant')) {
-            $schoolId = $requestedSchoolId ?? $user->school_id;
-        } else {
-            $schoolId = $user->school_id;
+            if ($user->hasRole('superadmin') || $user->hasRole('admin') || $user->hasRole('accountant')) {
+                $schoolId = $requestedSchoolId ?? $user->school_id;
+            } else {
+                $schoolId = $user->school_id;
+            }
         }
 
         if ($schoolId) {
@@ -68,22 +78,16 @@ class StudentController extends Controller
             $query->whereHas('enrollments');
         }
 
-        $query->select('students.*')->with([
+        $query->with([
             'currentEnrollment.schoolClass',
             'currentEnrollment.school',
             'guardians',
-        ])->addSelect(DB::raw("(
-            SELECT COALESCE(SUM(i.total_amount_cents - COALESCE(p.paid_sum, 0)), 0)
-            FROM invoices i
-            LEFT JOIN (
-                SELECT invoice_id, SUM(amount_cents) AS paid_sum
-                FROM payments
-                WHERE deleted_at IS NULL
-                GROUP BY invoice_id
-            ) p ON p.invoice_id = i.id
-            WHERE i.student_id = students.id
-            AND i.status IN ('unpaid', 'partial')
-        ) AS outstanding_balance_cents"));
+        ])->addSelect([
+            // Compute outstanding balance in SQL: avoids loading all invoices per student
+            'outstanding_balance_cents' => DB::table('invoices')
+                ->selectRaw('GREATEST(0, COALESCE(SUM(total_amount_cents + arrears_cents - discount_cents), 0) - COALESCE((SELECT SUM(p.amount_cents) FROM payments p WHERE p.invoice_id IN (SELECT id FROM invoices i2 WHERE i2.student_id = students.id)), 0))')
+                ->whereColumn('invoices.student_id', 'students.id'),
+        ]);
 
         if ($request->filled('search')) {
             $s = $request->search;
@@ -103,24 +107,22 @@ class StudentController extends Controller
             $query->whereHas('enrollments', fn ($q) => $q->where('school_class_id', $request->school_class_id));
         }
 
-        // has_debt=1 → unpaid or partial; has_debt=partial → partial only; has_debt=0 → fully paid
+        // has_debt=1 â†' unpaid or partial; has_debt=partial â†' partial only; has_debt=0 â†' fully paid
         if ($request->filled('has_debt')) {
-            $schoolIdForDebt = $schoolId ?? auth()->user()->school_id;
+            $schoolIdForDebt = $this->isTenantMode() ? null : ($schoolId ?? auth()->user()->school_id);
             if ($request->has_debt === 'partial') {
-                // has at least one invoice that's been started but not fully paid off
                 $query->whereHas('invoices', function ($q) use ($schoolIdForDebt) {
-                    $q->where('school_id', $schoolIdForDebt)->where('status', 'partial');
+                    $q->when($schoolIdForDebt, fn ($q) => $q->where('school_id', $schoolIdForDebt))
+                        ->where('status', 'partial');
                 });
             } elseif ((int) $request->has_debt === 1) {
-                // has at least one invoice where balance > 0
                 $query->whereHas('invoices', function ($q) use ($schoolIdForDebt) {
-                    $q->where('school_id', $schoolIdForDebt)
+                    $q->when($schoolIdForDebt, fn ($q) => $q->where('school_id', $schoolIdForDebt))
                         ->whereIn('status', ['unpaid', 'partial']);
                 });
             } else {
-                // no unpaid/partial invoices
                 $query->whereDoesntHave('invoices', function ($q) use ($schoolIdForDebt) {
-                    $q->where('school_id', $schoolIdForDebt)
+                    $q->when($schoolIdForDebt, fn ($q) => $q->where('school_id', $schoolIdForDebt))
                         ->whereIn('status', ['unpaid', 'partial']);
                 });
             }
@@ -145,17 +147,25 @@ class StudentController extends Controller
                 'status' => 'active',
             ]);
 
-            $school = School::findOrFail($validated['school_id']);
+            if ($this->isTenantMode()) {
+                $school = app('tenancy.school');
+            } else {
+                $school = School::findOrFail($validated['school_id']);
+            }
             $admissionNo = $school->nextAdmissionNumber();
 
-            $student->enrollments()->create([
-                'school_id' => $validated['school_id'],
+            $enrollmentData = [
                 'school_class_id' => $validated['school_class_id'],
                 'academic_year_id' => $validated['academic_year_id'],
                 'admission_number' => $admissionNo,
                 'status' => 'active',
                 'admitted_at' => $validated['admitted_at'],
-            ]);
+            ];
+            if (! $this->isTenantMode()) {
+                $enrollmentData['school_id'] = $validated['school_id'];
+            }
+
+            $student->enrollments()->create($enrollmentData);
 
             AuditLog::record('student_created', $student, [], $student->toArray());
 
@@ -250,7 +260,7 @@ class StudentController extends Controller
      */
     public function discountedByClass(Request $request): JsonResponse
     {
-        $schoolId = app()->bound('active_school') ? app('active_school')->id : auth()->user()->school_id;
+        $schoolId = $this->schoolIdForQuery($request);
 
         $summary = Discount::query()
             ->join('enrollments', function ($join) {
@@ -283,13 +293,13 @@ class StudentController extends Controller
      */
     public function duplicates(Request $request): JsonResponse
     {
-        // Student carries no school_id of its own (identity-only — see the
+        // Student carries no school_id of its own (identity-only --" see the
         // model), so scoping to the active school means filtering by
         // enrollment. Left null in "Shule Zote" mode (no active_school
-        // bound), which keeps today's system-wide behavior there — matching
+        // bound), which keeps today's system-wide behavior there --" matching
         // how Invoice/Payment's own BelongsToSchool scope already behaves
         // everywhere else in the app.
-        $schoolId = app()->bound('active_school') ? app('active_school')?->id : null;
+        $schoolId = $this->schoolIdForQuery($request);
 
         $keys = Student::query()
             ->selectRaw('LOWER(TRIM(first_name)) as fn, LOWER(TRIM(last_name)) as ln, date_of_birth, COUNT(*) as n')
@@ -306,7 +316,7 @@ class StudentController extends Controller
                 ->whereDate('date_of_birth', $key->date_of_birth)
                 ->when($schoolId, fn ($q) => $q->whereHas('enrollments', fn ($e) => $e->where('school_id', $schoolId)))
                 // Invoice's own BelongsToSchool scope already restricts to the
-                // active school automatically — no need to strip it here.
+                // active school automatically --" no need to strip it here.
                 ->with(['currentEnrollment.schoolClass', 'invoices'])
                 ->orderBy('id')
                 ->get();
@@ -364,7 +374,7 @@ class StudentController extends Controller
         DB::transaction(function () use ($student) {
             AuditLog::record('student_deleted', $student, $student->toArray(), []);
 
-            // Soft-deleting the student alone does not cascade to enrollments — the FK's
+            // Soft-deleting the student alone does not cascade to enrollments --" the FK's
             // cascadeOnDelete only fires on a real SQL DELETE, never on a soft delete.
             // Left untouched, the enrollment stays status='active' forever, so every count
             // based on active enrollments (dashboard "All Students", etc.) keeps including
@@ -376,7 +386,7 @@ class StudentController extends Controller
             //
             // This used to hard-delete every invoice and force-delete every
             // payment in the same transaction, which destroyed the record that
-            // money had ever been collected — irreversibly, and with nothing in
+            // money had ever been collected --" irreversibly, and with nothing in
             // the confirm dialog to say so. Deleting a student is a roll-call
             // correction; it should not erase the school's financial history.
             //
@@ -386,7 +396,7 @@ class StudentController extends Controller
             $student->delete();
         });
 
-        return response()->json(['message' => 'Student deleted.']);
+        return response()->json(['message' => __('messages.student_deleted')]);
     }
 
     /**
@@ -417,7 +427,7 @@ class StudentController extends Controller
             return [
                 'id' => $invoice->id,
                 'invoice_number' => $invoice->invoice_number,
-                'term' => $invoice->term->name ?? '—',
+                'term' => $invoice->term->name ?? '--"',
                 'total_cents' => $invoice->total_amount_cents->cents(),
                 'paid_cents' => $paid,
                 'status' => $invoice->status,
@@ -435,18 +445,20 @@ class StudentController extends Controller
     }
 
     /**
-     * Student carries no school_id of its own (identity-only — a student can
+     * Student carries no school_id of its own (identity-only --" a student can
      * have enrollments at more than one school over time), so route-model
      * binding alone lets ANY authenticated finance/teaching-staff user view,
      * edit, or delete another school's student purely by guessing/incrementing
-     * the numeric ID — there was no ownership check anywhere on this
+     * the numeric ID --" there was no ownership check anywhere on this
      * controller. Access is granted if the user can reach at least one school
      * this student has ever been enrolled at.
      */
     private function authorizeStudentAccess(Student $student): void
     {
         $user = auth()->user();
-        if ($user->isSuperAdmin()) {
+        // Tenant mode: every student already belongs to the one school the user was
+        // admitted to by InitializeTenancy, and tenant enrollments have no school_id.
+        if ($user->isSuperAdmin() || Tenant::active()) {
             return;
         }
 
@@ -454,7 +466,7 @@ class StudentController extends Controller
         abort_unless(
             $schoolIds->contains(fn ($id) => $user->canAccessSchool((int) $id)),
             403,
-            'You do not have access to this student.'
+            __('messages.you_do_not_have_access_to_this_4')
         );
     }
 }

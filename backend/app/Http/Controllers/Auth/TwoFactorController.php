@@ -27,7 +27,7 @@ class TwoFactorController extends Controller
         $user = User::findOrFail($request->user_id);
 
         if (! $user->phone) {
-            return response()->json(['message' => 'Nambari ya simu haipatikani.'], 422);
+            return response()->json(['message' => __('messages.phone_number_not_available')], 422);
         }
 
         // Invalidate previous unused OTPs for this user
@@ -44,12 +44,12 @@ class TwoFactorController extends Controller
 
         try {
             $message = SmsTemplates::otpCode($code, 10);
-            $this->sms->send($user->phone, $message);
+            $this->sms->platform()->send($user->phone, $message);
         } catch (\Throwable $e) {
             // SMS failure must not prevent OTP creation
         }
 
-        return response()->json(['message' => 'Msimbo umetumwa', 'expires_in' => 600]);
+        return response()->json(['message' => __('messages.code_sent'), 'expires_in' => 600]);
     }
 
     /**
@@ -73,7 +73,7 @@ class TwoFactorController extends Controller
             ->first();
 
         if (! $otp) {
-            return response()->json(['message' => 'Msimbo si sahihi au umeisha muda wake.'], 422);
+            return response()->json(['message' => __('messages.the_code_is_incorrect_or_has_expired')], 422);
         }
 
         $otp->update(['used_at' => now()]);
@@ -82,8 +82,20 @@ class TwoFactorController extends Controller
         $user->tokens()->delete();
         $token = $user->createToken('shulepay')->plainTextToken;
 
+        $lifetime = (int) env('SANCTUM_COOKIE_LIFETIME', 10080);
+        $sessionCookie = cookie(
+            name: 'shulepay_session',
+            value: $token,
+            minutes: $lifetime,
+            path: '/',
+            domain: config('session.domain'),
+            secure: app()->environment('production'),
+            httpOnly: true,
+            raw: false,
+            sameSite: 'lax',
+        );
+
         return response()->json([
-            'token' => $token,
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,
@@ -94,6 +106,6 @@ class TwoFactorController extends Controller
                 'accessible_school_ids' => $user->hasRole('superadmin') ? null : $user->allAccessibleSchoolIds(),
                 'must_change_password' => (bool) $user->must_change_password,
             ],
-        ]);
+        ])->withCookie($sessionCookie);
     }
 }

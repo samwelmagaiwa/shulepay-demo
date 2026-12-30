@@ -41,4 +41,13 @@ return [
         'sender_id' => env('BEEM_SENDER_ID', 'ShulePay'),
     ],
 
+    'aapanel' => [
+        'url' => env('AAPANEL_URL', ''),
+        'key' => env('AAPANEL_KEY', ''),
+    ],
+
+    'gemini' => [
+        'key' => env('GEMINI_API_KEY', ''),
+    ],
+
 ];

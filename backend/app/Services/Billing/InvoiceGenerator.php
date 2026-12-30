@@ -12,6 +12,7 @@ use App\Models\Student;
 use App\Models\Term;
 use App\Services\Sms\SmsService;
 use App\Services\Sms\SmsTemplates;
+use App\Support\Tenant;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -24,27 +25,31 @@ class InvoiceGenerator
 
     public function generateForStudent(Student $student, Term $term, AcademicYear $year): Invoice
     {
-        // Find the student's enrollment for the school that owns this term
+        $tenantMode = Tenant::active();
+
+        // Find the student's enrollment for the school that owns this term. In
+        // tenant mode there is only one school and enrollments carry no school_id.
         $enrollment = Enrollment::where('student_id', $student->id)
-            ->where('school_id', $year->school_id)
+            ->when(! $tenantMode, fn ($q) => $q->where('school_id', $year->school_id))
             ->where('status', 'active')
             ->firstOrFail();
 
         if (Invoice::allSchools()->where('student_id', $student->id)
-            ->where('school_id', $enrollment->school_id)
+            ->when(! $tenantMode, fn ($q) => $q->where('school_id', $enrollment->school_id))
             ->where('term_id', $term->id)->exists()) {
             throw new \RuntimeException(
                 "Invoice already exists for {$enrollment->admission_number} in this term."
             );
         }
 
-        $structure = FeeStructure::where([
-            'school_id' => $enrollment->school_id,
-            'school_class_id' => $enrollment->school_class_id,
-            'term_id' => $term->id,
-            'academic_year_id' => $year->id,
-            'is_active' => true,
-        ])->first();
+        $structure = FeeStructure::query()
+            ->when(! $tenantMode, fn ($q) => $q->where('school_id', $enrollment->school_id))
+            ->where([
+                'school_class_id' => $enrollment->school_class_id,
+                'term_id' => $term->id,
+                'academic_year_id' => $year->id,
+                'is_active' => true,
+            ])->first();
 
         if (! $structure) {
             throw new \RuntimeException(
@@ -56,7 +61,7 @@ class InvoiceGenerator
             $calc = $this->calculator->calculate($student, $structure);
             $arrearsCents = $this->arrears->getCarryForwardCents($student, $term);
 
-            $invoice = Invoice::withoutGlobalScope('school')->create([
+            $invoice = Invoice::withoutGlobalScope('school')->create(Tenant::stripSchoolId([
                 'student_id' => $student->id,
                 'school_id' => $enrollment->school_id,
                 'term_id' => $term->id,
@@ -67,8 +72,8 @@ class InvoiceGenerator
                 'arrears_cents' => $arrearsCents,
                 'status' => 'unpaid',
                 'generated_at' => now(),
-                'generated_by' => auth()->id(),
-            ]);
+                'generated_by' => Tenant::actorId(),
+            ]));
 
             foreach ($calc['items'] as $item) {
                 $invoice->lines()->create([

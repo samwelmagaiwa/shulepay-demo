@@ -1,20 +1,17 @@
-import { defineStore } from 'pinia'
+﻿import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import api from '@/services/api'
+import { saveSession, readSession, clearSession } from '@/utils/sharedSession'
 
 export const useAuthStore = defineStore('auth', () => {
-  // Read from localStorage once at init — guard against 'undefined' string
-  function readLS(key) {
-    const v = localStorage.getItem(key)
-    return (!v || v === 'undefined' || v === 'null') ? null : v
-  }
+  const { user: _initUser } = readSession()
 
-  const token = ref(readLS('shulepay_token'))
-  const user = ref((() => {
-    try { return JSON.parse(readLS('shulepay_user')) } catch { return null }
-  })())
+  const user  = ref(_initUser)
 
-  const isAuthenticated       = computed(() => !!token.value && token.value !== 'undefined')
+  // Authentication is determined by the httpOnly shulepay_session cookie (server-side).
+  // We track it on the frontend via the user object: if we have user data we consider
+  // the session active; a 401 from the server clears it and redirects to login.
+  const isAuthenticated       = computed(() => !!user.value)
   const role                  = computed(() => user.value?.role ?? null)
   const permissions           = computed(() => user.value?.permissions ?? [])
   const isSuperAdmin          = computed(() => role.value === 'superadmin')
@@ -36,16 +33,15 @@ export const useAuthStore = defineStore('auth', () => {
   const hasMultiSchool        = computed(() => isSuperAdmin.value || hasPermission('multi_school'))
   const accessibleSchoolIds   = computed(() => user.value?.accessible_school_ids ?? null)
   const isAccountant       = computed(() => role.value === 'accountant' || role.value === 'superadmin')
-  const isOwner            = computed(() => role.value === 'owner' || role.value === 'superadmin')
+  const isOwner            = computed(() => role.value === 'admin' || role.value === 'superadmin')
   const isParent           = computed(() => role.value === 'parent')
-  const isTeacher          = computed(() => ['teacher', 'teacher_pri', 'teacher_sec'].includes(role.value))
+  const isTeacher          = computed(() => ['teacher_pri', 'teacher_sec'].includes(role.value))
   const isHeadTeacher      = computed(() => role.value === 'head_teacher')
   const isHeadmaster       = computed(() => role.value === 'headmaster')
-  const isAcademicTeacher  = computed(() => role.value === 'academic_teacher')
   const isAcademicPri      = computed(() => role.value === 'academic_pri')
   const isAcademicSec      = computed(() => role.value === 'academic_sec')
-  const isAcademicStaff    = computed(() => ['academic_teacher', 'academic_pri', 'academic_sec', 'headmaster'].includes(role.value))
-  const isStaff            = computed(() => ['teacher', 'teacher_pri', 'teacher_sec', 'head_teacher', 'headmaster', 'academic_teacher', 'academic_pri', 'academic_sec'].includes(role.value))
+  const isAcademicStaff    = computed(() => ['academic_pri', 'academic_sec', 'headmaster'].includes(role.value))
+  const isStaff            = computed(() => ['teacher_pri', 'teacher_sec', 'head_teacher', 'headmaster', 'academic_pri', 'academic_sec'].includes(role.value))
   const mustChangePassword = computed(() => !!user.value?.must_change_password)
 
   async function login(email, password, schoolId = null) {
@@ -60,16 +56,15 @@ export const useAuthStore = defineStore('auth', () => {
       return { requires_2fa: true, user_id: res.data.user_id }
     }
 
-    const { token: t, user: u } = res.data
+    const { user: u } = res.data
 
-    if (!t) throw new Error('Seva haikutoa tokeni sahihi.')
+    if (!u) throw new Error('Seva haikutoa data ya mtumiaji.')
 
-    // Persist to localStorage FIRST
-    localStorage.setItem('shulepay_token', t)
-    localStorage.setItem('shulepay_user', JSON.stringify(u))
+    // Token is now in the httpOnly shulepay_session cookie set by the backend.
+    // We only persist user metadata for fast UI reads; the token never touches JS.
+    saveSession(u)
 
     // Then update reactive state
-    token.value = t
     user.value = u
 
     // Force the login-selected school as active (override any stale localStorage value)
@@ -84,30 +79,28 @@ export const useAuthStore = defineStore('auth', () => {
     brandingStore.watchSchool()   // installs once; immediate watcher fires for activeSchoolId
     schoolStore.fetchSchools()
 
-    return { token: t, user: u }
+    return { user: u }
   }
 
   function logout() {
     api.post('/auth/logout').catch(() => { })
-    token.value = null
     user.value = null
-    localStorage.removeItem('shulepay_token')
-    localStorage.removeItem('shulepay_user')
+    clearSession()
   }
 
   async function fetchMe() {
     const res = await api.get('/auth/me')
     user.value = res.data
-    localStorage.setItem('shulepay_user', JSON.stringify(res.data))
+    saveSession(res.data)
     return res.data
   }
 
   return {
-    token, user,
+    user,
     isAuthenticated, role, permissions, hasPermission, isRestricted,
     hasMultiSchool, accessibleSchoolIds,
     isAccountant, isOwner, isParent, isSuperAdmin,
-    isTeacher, isHeadTeacher, isHeadmaster, isAcademicTeacher,
+    isTeacher, isHeadTeacher, isHeadmaster,
     isAcademicPri, isAcademicSec, isAcademicStaff, isStaff,
     mustChangePassword,
     login, logout, fetchMe,

@@ -7,6 +7,7 @@ use App\Models\AcademicYear;
 use App\Models\FeeStructure;
 use App\Models\SchoolClass;
 use App\Models\Term;
+use App\Support\Tenant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -14,8 +15,10 @@ class FeeStructureController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $schoolId = Tenant::scopeId($request->integer('school_id') ?: null);
+
         $structures = FeeStructure::with(['school', 'schoolClass', 'academicYear', 'term', 'feeItems'])
-            ->when($request->school_id, fn ($q) => $q->where('school_id', $request->school_id))
+            ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
             ->when($request->academic_year_id, fn ($q) => $q->where('academic_year_id', $request->academic_year_id))
             ->when($request->term_id, fn ($q) => $q->where('term_id', $request->term_id))
             ->when($request->school_class_id, fn ($q) => $q->where('school_class_id', $request->school_class_id))
@@ -36,7 +39,9 @@ class FeeStructureController extends Controller
         }
 
         $data = $request->validate([
-            'school_id' => 'required|exists:schools,id',
+            // InitializeTenancy strips school_id from tenant-mode requests, so it can
+            // never be present there — resolved from the tenant's own school below.
+            'school_id' => Tenant::active() ? 'sometimes|integer' : 'required|exists:mysql.schools,id',
             'school_class_id' => 'required|exists:school_classes,id',
             'academic_year_id' => 'required|exists:academic_years,id',
             'term_id' => 'required|exists:terms,id',
@@ -46,6 +51,10 @@ class FeeStructureController extends Controller
             'items.*.is_optional' => 'boolean',
         ]);
 
+        if (Tenant::active()) {
+            $data['school_id'] = Tenant::school()?->id;
+        }
+
         $existing = FeeStructure::where([
             'school_id' => $data['school_id'],
             'school_class_id' => $data['school_class_id'],
@@ -54,7 +63,7 @@ class FeeStructureController extends Controller
         ])->first();
 
         if ($existing) {
-            return response()->json(['message' => 'A fee structure already exists for this class and term.'], 422);
+            return response()->json(['message' => __('messages.a_fee_structure_already_exists_for_this')], 422);
         }
 
         // `name` is a required NOT NULL column with no default — omitting it here
@@ -86,12 +95,16 @@ class FeeStructureController extends Controller
     private function storeFullTuition(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'school_id' => 'required|exists:schools,id',
+            'school_id' => Tenant::active() ? 'sometimes|integer' : 'required|exists:mysql.schools,id',
             'school_class_id' => 'required|exists:school_classes,id',
             'academic_year_id' => 'required|exists:academic_years,id',
             'full_tuition_cents' => 'required|integer|min:100',
             'installments_count' => ['required', 'integer', 'in:'.implode(',', self::VALID_INSTALLMENTS)],
         ]);
+
+        if (Tenant::active()) {
+            $data['school_id'] = Tenant::school()?->id;
+        }
 
         $year = AcademicYear::with(['terms' => fn ($q) => $q->orderBy('id')])->findOrFail($data['academic_year_id']);
         $terms = $year->terms;

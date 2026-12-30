@@ -31,9 +31,9 @@
         <div class="col-4">
           <div class="rounded p-2 text-center"
                :style="totalOutstanding > 0 ? 'background:rgba(220,53,69,.08)' : 'background:rgba(25,135,84,.08)'">
-            <div :style="`font-size:.62rem; font-weight:600; text-transform:uppercase; letter-spacing:.05em; color:${totalOutstanding>0?'#dc3545':'#198754'}`">{{ t('students.debt') }}</div>
+            <div :style="`font-size:.62rem; font-weight:600; text-transform:uppercase; letter-spacing:.05em; color:${totalOutstanding>0?'#dc3545':'#198754'}`">{{ t('invoices.debt') }}</div>
             <div :class="totalOutstanding > 0 ? 'text-danger' : 'text-success'" style="font-weight:700; font-size:.85rem; letter-spacing:-.01em;">
-              {{ totalOutstanding > 0 ? formatMoney(totalOutstanding) : t('students.drawer.zeroBal') }}
+              {{ totalOutstanding > 0 ? formatMoney(totalOutstanding) : `✓ ${t('students.drawer.zeroBalance')}` }}
             </div>
           </div>
         </div>
@@ -66,7 +66,7 @@
 
       <!-- Ankara + the payments made against each -->
       <div :ref="el => sections.ankara = el" class="mt-4">
-        <div class="section-head">{{ t('students.drawer.invoicesSection') }}</div>
+        <div class="section-head">{{ t('students.drawer.invoicesAndPayments') }}</div>
         <div v-if="detailLoading" class="text-center py-4"><CSpinner size="sm" /></div>
         <div v-else-if="!invoices.length" class="text-center text-muted py-4 small">{{ t('students.drawer.noInvoices') }}</div>
         <div v-else>
@@ -78,15 +78,12 @@
                 <div class="fw-semibold small">{{ inv.invoice_number }}</div>
                 <div class="text-muted" style="font-size:.72rem;">{{ inv.term?.name }}</div>
               </div>
-              <span class="badge"
-                    :class="inv.status === 'paid' ? 'bg-success' : inv.status === 'partial' ? 'bg-warning text-dark' : 'bg-danger'">
-                {{ inv.status === 'paid' ? t('students.drawer.invPaid') : inv.status === 'partial' ? t('students.drawer.invPartial') : t('students.drawer.invUnpaid') }}
-              </span>
+              <StatusBadge :status="inv.status" />
             </div>
             <div class="d-flex justify-content-between mt-1 small">
-              <span>{{ t('students.drawer.invTotal') }}: <strong>{{ formatMoney(inv.total_amount_cents) }}</strong></span>
+              <span>{{ t('common.total') }}: <strong>{{ formatMoney(inv.total_amount_cents) }}</strong></span>
               <span :class="inv.balance_due_cents > 0 ? 'text-danger' : 'text-success'">
-                {{ t('students.drawer.invDebt') }}: <strong>{{ inv.balance_due_cents > 0 ? formatMoney(inv.balance_due_cents) : '✓ 0' }}</strong>
+                {{ t('invoices.debt') }}: <strong>{{ inv.balance_due_cents > 0 ? formatMoney(inv.balance_due_cents) : `✓ ${t('students.drawer.zeroBalance')}` }}</strong>
               </span>
             </div>
             <!-- Payments recorded against this invoice -->
@@ -101,15 +98,15 @@
               </div>
             </div>
             <div v-else class="mt-2 pt-2 text-muted" style="border-top:1px dashed #dee2e6; font-size:.72rem;">
-              {{ t('students.drawer.noPayments') }}
+              {{ t('students.drawer.noPaymentsYet') }}
             </div>
 
             <!-- Installment mini-indicator if this invoice has a plan -->
             <div v-if="installmentsByInvoice[inv.id]" class="mt-2">
               <div class="d-flex justify-content-between align-items-center mb-1" style="font-size:.68rem; color:#6c757d;">
-                <span>{{ t('students.drawer.phaseCount', { n: installmentsByInvoice[inv.id].paid_count, total: installmentsByInvoice[inv.id].total }) }}</span>
+                <span>{{ t('installments.installmentN', { paid: installmentsByInvoice[inv.id].paid_count, total: installmentsByInvoice[inv.id].total }) }}</span>
                 <span style="color:#007f3e; cursor:pointer; text-decoration:underline;"
-                      @click="scrollTo('awamu')">{{ t('students.drawer.viewPhases') }}</span>
+                      @click="scrollTo('awamu')">{{ t('students.drawer.viewInstallments') }}</span>
               </div>
               <div class="progress" style="height:4px;">
                 <div class="progress-bar bg-success" role="progressbar"
@@ -132,7 +129,7 @@
               <div class="text-muted" style="font-size:.72rem;">
                 {{ formatDate(p.paid_at) }} · {{ methodLabel(p.method) }}
               </div>
-              <div v-if="p.reference_number" class="text-muted" style="font-size:.70rem;">{{ t('students.drawer.refAbbrev') }}: {{ p.reference_number }}</div>
+              <div v-if="p.reference_number" class="text-muted" style="font-size:.70rem;">{{ t('common.reference') }}: {{ p.reference_number }}</div>
             </div>
             <div class="text-end">
               <div class="text-muted" style="font-size:.70rem;">{{ p.receipt?.receipt_number || p.invoice?.invoice_number }}</div>
@@ -147,7 +144,7 @@
         <div v-if="detailLoading" class="text-center py-4"><CSpinner size="sm" /></div>
         <div v-else-if="!installments.length" class="text-center text-muted py-4 small">
           <div style="font-size:1.5rem; margin-bottom:4px;">📋</div>
-          {{ t('students.drawer.noInstallments') }}
+          {{ t('installments.noInstallments') }}
         </div>
         <div v-else>
           <!-- Plan groups -->
@@ -158,18 +155,18 @@
               <div>
                 <div class="fw-semibold small" style="color:#007f3e;">{{ group.invoice_number }}</div>
                 <div class="text-muted" style="font-size:.7rem;">
-                  {{ t('students.drawer.phaseCount', { n: group.paid_count, total: group.total }) }} •
-                  {{ t('students.drawer.eachAmount', { amount: formatMoney(group.amount_each) }) }}
+                  {{ t('installments.installmentN', { paid: group.paid_count, total: group.total }) }} •
+                  {{ formatMoney(group.amount_each) }} {{ t('students.drawer.each') }}
                 </div>
               </div>
               <span class="badge" :class="group.all_paid ? 'bg-success' : 'bg-warning text-dark'">
-                {{ group.all_paid ? t('students.drawer.complete') : t('students.drawer.ongoing') }}
+                {{ group.all_paid ? `✓ ${t('installments.completed')}` : t('installments.ongoing') }}
               </span>
             </div>
             <!-- Progress bar -->
             <div style="border:1px solid #e0f2ec; border-top:none; border-bottom:none; padding:6px 8px;">
               <div class="d-flex justify-content-between mb-1" style="font-size:.68rem; color:#6c757d;">
-                <span>{{ t('students.drawer.progress') }}</span>
+                <span>{{ t('installments.progress') }}</span>
                 <span>{{ Math.round(group.paid_count / group.total * 100) }}%</span>
               </div>
               <div class="progress" style="height:6px;">
@@ -192,9 +189,9 @@
                     <span v-else style="font-size:.8rem;">⏳</span>
                     <div>
                       <div class="fw-semibold" style="font-size:.75rem;">
-                        {{ t('students.drawer.phase', { n: item.installment_number }) }}
+                        {{ t('students.drawer.installmentNumber', { n: item.installment_number }) }}
                       </div>
-                      <div class="text-muted" style="font-size:.67rem;">{{ t('students.drawer.dueLabel') }}: {{ item.due_date }}</div>
+                      <div class="text-muted" style="font-size:.67rem;">{{ t('common.date') }}: {{ item.due_date }}</div>
                     </div>
                   </div>
                 </div>
@@ -214,7 +211,7 @@
                   <div v-else>
                     <div class="fw-semibold" style="font-size:.75rem;">{{ formatMoney(item.installment_amount_cents) }}</div>
                     <div :class="isOverdue(item.due_date) ? 'text-danger' : 'text-muted'" style="font-size:.67rem;">
-                      {{ isOverdue(item.due_date) ? t('students.drawer.overdue') : t('students.drawer.pending') }}
+                      {{ isOverdue(item.due_date) ? t('students.drawer.overdue') : t('common.pending') }}
                     </div>
                   </div>
                 </div>
@@ -240,6 +237,7 @@ import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/services/api'
 import InfoRow from '@/components/InfoRow.vue'
+import StatusBadge from '@/components/StatusBadge.vue'
 
 const { t } = useI18n()
 const props = defineProps({ student: Object })
@@ -331,8 +329,8 @@ const installmentsByInvoice = computed(() => {
 
 const tabs = computed(() => [
   { key: 'maelezo', label: t('students.drawer.tabDetails') },
-  { key: 'ankara',  label: t('students.tabs.invoices'),     badge: invoices.value.length || null },
-  { key: 'malipo',  label: t('students.tabs.payments'),     badge: payments.value.length || null },
+  { key: 'ankara',  label: t('students.drawer.tabInvoices'), badge: invoices.value.length || null },
+  { key: 'malipo',  label: t('students.drawer.tabPayments'), badge: payments.value.length || null },
   { key: 'awamu',   label: t('students.drawer.tabInstallments'), badge: installmentGroups.value.length || null },
 ])
 
@@ -346,8 +344,10 @@ function formatDate(iso) {
 }
 
 function methodLabel(method) {
-  const map = { cash: 'common.cash', mpesa: 'common.mpesa', bank: 'common.bank', cheque: 'common.cheque' }
-  return map[method] ? t(map[method]) : (method || '—')
+  if (!method) return '—'
+  const key = `common.${method}`
+  const label = t(key)
+  return label === key ? method : label
 }
 
 function isOverdue(dueDateStr) {

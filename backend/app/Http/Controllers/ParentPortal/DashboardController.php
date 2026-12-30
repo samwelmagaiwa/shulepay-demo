@@ -155,7 +155,7 @@ class DashboardController extends Controller
             ->exists();
 
         if (! $owns) {
-            abort(403, 'Access denied — this receipt does not belong to your child.');
+            abort(403, __('messages.access_denied_this_receipt_does_not_belong'));
         }
 
         $content = app(ReceiptPdf::class)->generate($receipt);
@@ -185,11 +185,11 @@ class DashboardController extends Controller
             ->exists();
 
         if (! $owns) {
-            abort(403, 'Access denied — this student is not your child.');
+            abort(403, __('messages.access_denied_this_student_is_not_your'));
         }
 
         $content = app(StudentStatementPdf::class)->generate($student);
-        $filename = 'Taarifa-'.str_replace(' ', '-', $student->fullName()).'.pdf';
+        $filename = __('pdf.statement_file').'-'.str_replace(' ', '-', $student->fullName()).'.pdf';
         $disposition = $request->boolean('download') ? 'attachment' : 'inline';
 
         return response($content, 200, [
@@ -216,7 +216,7 @@ class DashboardController extends Controller
 
         $owns = $guardian && $guardian->students()->where('students.id', $studentId)->exists();
         if (! $owns) {
-            abort(403, 'Access denied — this student is not your child.');
+            abort(403, __('messages.access_denied_this_student_is_not_your'));
         }
 
         $month = $request->filled('month')

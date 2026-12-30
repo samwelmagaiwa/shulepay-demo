@@ -7,6 +7,7 @@ export const useEmployeesStore = defineStore('employees', () => {
   const loading = ref(false)
   const error = ref('')
   const pagination = ref({})
+  const summary = ref({})
 
   async function fetchEmployees(params = {}) {
     loading.value = true
@@ -15,6 +16,7 @@ export const useEmployeesStore = defineStore('employees', () => {
       const { data } = await api.get('/employees', { params })
       employees.value = data.data || data
       pagination.value = data.meta || {}
+      summary.value = data.summary || {}
     } catch (e) {
       error.value = e?.response?.data?.message || 'Hitilafu wakati wa kupakia data'
     } finally {
@@ -48,5 +50,5 @@ export const useEmployeesStore = defineStore('employees', () => {
     await api.delete(`/employees/${id}`)
   }
 
-  return { employees, activeEmployees, loading, error, pagination, fetchEmployees, fetchActiveEmployees, createEmployee, updateEmployee, deleteEmployee }
+  return { employees, activeEmployees, loading, error, pagination, summary, fetchEmployees, fetchActiveEmployees, createEmployee, updateEmployee, deleteEmployee }
 })

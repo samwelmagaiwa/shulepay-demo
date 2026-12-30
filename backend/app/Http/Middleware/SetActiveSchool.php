@@ -20,6 +20,12 @@ class SetActiveSchool
 
     public function handle(Request $request, Closure $next): mixed
     {
+        // When tenancy is initialized (subdomain request), the school is already
+        // bound to the container — no header/param lookup needed.
+        if (app()->bound('tenancy.initialized')) {
+            return $next($request);
+        }
+
         // Priority: explicit header/param > user's own school
         $hasExplicit = $request->hasHeader('X-School-Id') || $request->has('school_id');
         $schoolId = $request->header('X-School-Id') ?? $request->query('school_id');
@@ -40,7 +46,7 @@ class SetActiveSchool
                     // Enforce access gate — unless the path is an open-read route
                     if (! $isOpenRead && ($user = auth('sanctum')->user())) {
                         if (! $user->canAccessSchool($schoolId)) {
-                            return response()->json(['message' => 'You do not have access to this school.'], 403);
+                            return response()->json(['message' => __('messages.you_do_not_have_access_to_this_3')], 403);
                         }
                     }
                     app()->instance('active_school', $school);

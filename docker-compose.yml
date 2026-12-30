@@ -3,17 +3,17 @@ services:
   # ── MySQL Database ────────────────────────────────────────────────────────────
   db:
     image: mysql:8.0
-    container_name: shulepay_db
+    container_name: shulepay_subscription_db
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-secret}
-      MYSQL_DATABASE: ${DB_DATABASE:-shulepay}
-      MYSQL_USER: ${DB_USERNAME:-shulepay}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-secret}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-Samwel123@}
+      MYSQL_DATABASE: ${DB_DATABASE:-shulepay-subscription}
+      MYSQL_USER: ${DB_USERNAME:-shulepay-subscription}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-Samwel123@}
     volumes:
       - db_data:/var/lib/mysql
     ports:
-      - "3307:3306"       # exposed on 3307 so it doesn't clash with local MySQL
+      - "3308:3306"       # exposed on 3308 so it doesn't clash with local MySQL or shulepay_db
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 10s
@@ -25,7 +25,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: shulepay_backend
+    container_name: shulepay_subscription_backend
     restart: unless-stopped
     depends_on:
       db:
@@ -37,9 +37,9 @@ services:
       DB_CONNECTION: mysql
       DB_HOST: db
       DB_PORT: 3306
-      DB_DATABASE: ${DB_DATABASE:-shulepay}
-      DB_USERNAME: ${DB_USERNAME:-shulepay}
-      DB_PASSWORD: ${DB_PASSWORD:-secret}
+      DB_DATABASE: ${DB_DATABASE:-shulepay-subscription}
+      DB_USERNAME: ${DB_USERNAME:-shulepay-subscription}
+      DB_PASSWORD: ${DB_PASSWORD:-Samwel123@}
       QUEUE_CONNECTION: database
       CACHE_STORE: database
       SMS_DRIVER: ${SMS_DRIVER:-kilakona}
@@ -56,7 +56,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: shulepay_frontend
+    container_name: shulepay_subscription_frontend
     restart: unless-stopped
     depends_on:
       - backend
@@ -64,22 +64,22 @@ services:
       FRONTEND_SERVER_NAME: localhost
       BACKEND_UPSTREAM: http://backend:80
     ports:
-      - "80:80"
+      - "3000:80"
 
   # ── phpMyAdmin ────────────────────────────────────────────────────────────────
   phpmyadmin:
     image: phpmyadmin:latest
-    container_name: shulepay_phpmyadmin
+    container_name: shulepay_subscription_phpmyadmin
     restart: unless-stopped
     depends_on:
       - db
     environment:
       PMA_HOST: db
       PMA_PORT: 3306
-      PMA_USER: ${DB_USERNAME:-shulepay}
-      PMA_PASSWORD: ${DB_PASSWORD:-secret}
+      PMA_USER: ${DB_USERNAME:-shulepay-subscription}
+      PMA_PASSWORD: ${DB_PASSWORD:-Samwel123@}
     ports:
-      - "8080:80"
+      - "8081:80"
 
 volumes:
   db_data:

@@ -7,6 +7,7 @@ export const useRefundsStore = defineStore('refunds', () => {
   const loading = ref(false)
   const error = ref('')
   const pagination = ref({})
+  const summary = ref({})
 
   async function fetchRefunds(params = {}) {
     loading.value = true
@@ -15,6 +16,7 @@ export const useRefundsStore = defineStore('refunds', () => {
       const { data } = await api.get('/refunds', { params })
       refunds.value = data.data || data
       pagination.value = data.meta || {}
+      summary.value = data.summary || {}
     } catch (e) {
       error.value = e?.response?.data?.message || 'Hitilafu wakati wa kupakia data'
     } finally {
@@ -31,5 +33,5 @@ export const useRefundsStore = defineStore('refunds', () => {
     await api.delete(`/refunds/${id}`)
   }
 
-  return { refunds, loading, error, pagination, fetchRefunds, createRefund, deleteRefund }
+  return { refunds, loading, error, pagination, summary, fetchRefunds, createRefund, deleteRefund }
 })

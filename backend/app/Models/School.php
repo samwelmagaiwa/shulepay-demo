@@ -3,11 +3,18 @@
 namespace App\Models;
 
 use App\Enums\SchoolLevel;
+use App\Observers\SchoolObserver;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
+#[ObservedBy(SchoolObserver::class)]
 class School extends Model
 {
+    // Always uses the central DB — never the tenant DB
+    protected $connection = 'mysql';
+
     protected $fillable = [
         'name',
         'code',
@@ -28,10 +35,13 @@ class School extends Model
         'logo',
         'settings',
         'is_active',
+        'database',
+        'is_provisioned',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'is_provisioned' => 'boolean',
         'settings' => 'array',
         'level' => SchoolLevel::class,
     ];
@@ -66,6 +76,11 @@ class School extends Model
         return $this->hasMany(Payment::class);
     }
 
+    public function subscription(): HasOne
+    {
+        return $this->hasOne(Subscription::class)->latestOfMany();
+    }
+
     public function currentAcademicYear(): ?AcademicYear
     {
         return $this->academicYears()->where('is_current', true)->first();
@@ -93,8 +108,10 @@ class School extends Model
         // restarted numbering at 0001 mid-year, because the old numbers no longer
         // matched the LIKE. Existing admission numbers are never rewritten (they are
         // printed on receipts and certificates), so the series simply continues.
+        // In tenant mode enrollments carries no school_id column — the tenant
+        // connection already is this one school, so there is nothing to filter by.
         $seq = Enrollment::withoutGlobalScope('school')
-            ->where('school_id', $this->id)
+            ->when(! app()->bound('tenancy.initialized'), fn ($q) => $q->where('school_id', $this->id))
             ->where('admission_number', 'like', "%/{$year}")
             ->get(['admission_number'])
             ->map(fn ($e) => preg_match('#/(\d+)/'.$year.'$#', $e->admission_number, $m) ? (int) $m[1] : 0)

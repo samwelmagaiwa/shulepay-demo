@@ -32,7 +32,7 @@ class DashboardLockTest extends TestCase
     {
         parent::setUp();
 
-        foreach (['accountant', 'owner', 'parent', 'superadmin'] as $role) {
+        foreach (['accountant', 'admin', 'parent', 'superadmin'] as $role) {
             Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
         }
 
@@ -88,7 +88,7 @@ class DashboardLockTest extends TestCase
     private function userWith(string $role): User
     {
         $user = User::factory()->create([
-            'school_id' => $role === 'superadmin' ? null : $this->school->id,
+            'school_id' => in_array($role, ['superadmin']) ? null : $this->school->id,
             'password' => Hash::make('secret-password'),
         ]);
         $user->assignRole($role);
@@ -228,7 +228,7 @@ class DashboardLockTest extends TestCase
 
     public function test_correct_code_reveals_the_figures_again(): void
     {
-        $user = $this->userWith('owner');
+        $user = $this->userWith('admin');
         $token = $this->token($user);
 
         $this->withToken($token)
@@ -246,7 +246,7 @@ class DashboardLockTest extends TestCase
 
     public function test_wrong_code_does_not_unlock(): void
     {
-        $user = $this->userWith('owner');
+        $user = $this->userWith('admin');
         $token = $this->token($user);
 
         $this->withToken($token)
@@ -261,7 +261,7 @@ class DashboardLockTest extends TestCase
 
     public function test_repeated_wrong_codes_are_throttled(): void
     {
-        $user = $this->userWith('owner');
+        $user = $this->userWith('admin');
         $token = $this->token($user);
 
         $this->withToken($token)
@@ -282,7 +282,7 @@ class DashboardLockTest extends TestCase
     public function test_lock_is_per_user_and_does_not_affect_colleagues(): void
     {
         $accountant = $this->userWith('accountant');
-        $owner = $this->userWith('owner');
+        $owner = $this->userWith('admin');
         $superadmin = $this->userWith('superadmin');
 
         $this->withToken($this->token($accountant))
@@ -302,7 +302,7 @@ class DashboardLockTest extends TestCase
     public function test_each_role_sets_an_independent_code(): void
     {
         $accountant = $this->userWith('accountant');
-        $owner = $this->userWith('owner');
+        $owner = $this->userWith('admin');
 
         $this->withToken($this->token($accountant))
             ->postJson('/api/dashboard/lock', ['code' => '1111', 'code_confirmation' => '1111']);
@@ -321,7 +321,7 @@ class DashboardLockTest extends TestCase
 
     public function test_relocking_does_not_let_a_bystander_overwrite_the_code(): void
     {
-        $user = $this->userWith('owner');
+        $user = $this->userWith('admin');
         $token = $this->token($user);
 
         $this->withToken($token)
@@ -363,7 +363,7 @@ class DashboardLockTest extends TestCase
 
     public function test_lock_can_be_removed_with_the_account_password(): void
     {
-        $user = $this->userWith('owner');
+        $user = $this->userWith('admin');
         $token = $this->token($user);
 
         $this->withToken($token)
@@ -383,7 +383,7 @@ class DashboardLockTest extends TestCase
 
     public function test_code_is_stored_only_as_a_hash(): void
     {
-        $user = $this->userWith('owner');
+        $user = $this->userWith('admin');
 
         $this->withToken($this->token($user))
             ->postJson('/api/dashboard/lock', ['code' => '4321', 'code_confirmation' => '4321']);
@@ -452,7 +452,7 @@ class DashboardLockTest extends TestCase
 
     public function test_short_codes_are_rejected(): void
     {
-        $user = $this->userWith('owner');
+        $user = $this->userWith('admin');
 
         $this->withToken($this->token($user))
             ->postJson('/api/dashboard/lock', ['code' => '12', 'code_confirmation' => '12'])
@@ -468,7 +468,7 @@ class DashboardLockTest extends TestCase
      */
     public function test_correct_code_deactivates_the_lock(): void
     {
-        $user = $this->userWith('owner');
+        $user = $this->userWith('admin');
         $token = $this->token($user);
 
         $this->withToken($token)
@@ -490,7 +490,7 @@ class DashboardLockTest extends TestCase
 
     public function test_wrong_code_does_not_deactivate(): void
     {
-        $user = $this->userWith('owner');
+        $user = $this->userWith('admin');
         $token = $this->token($user);
 
         $this->withToken($token)
@@ -510,7 +510,7 @@ class DashboardLockTest extends TestCase
      */
     public function test_relock_reactivates_a_deactivated_lock_with_the_same_code(): void
     {
-        $user = $this->userWith('owner');
+        $user = $this->userWith('admin');
         $token = $this->token($user);
 
         $this->withToken($token)

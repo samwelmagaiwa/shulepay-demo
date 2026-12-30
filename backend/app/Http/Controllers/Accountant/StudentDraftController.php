@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Accountant;
 
 use App\Http\Controllers\Controller;
 use App\Models\StudentDraft;
+use App\Support\Tenant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -23,20 +24,21 @@ class StudentDraftController extends Controller
     {
         $user = $request->user();
         if (! $user) {
-            return response()->json(['error' => 'Unauthorized'], 401);
+            return response()->json(['error' => __('messages.unauthorized')], 401);
         }
 
         $query = StudentDraft::where('user_id', $user->id);
 
-        $allowed = $this->userSchoolIds($request);
+        // A tenant database holds one school's drafts and has no school_id column.
+        $allowed = Tenant::active() ? null : $this->userSchoolIds($request);
         if ($allowed !== null) {
             $query->whereIn('school_id', $allowed);
         }
 
-        if ($request->filled('school_id')) {
+        if (! Tenant::active() && $request->filled('school_id')) {
             $schoolId = (int) $request->query('school_id');
             if ($allowed !== null && ! in_array($schoolId, $allowed, true)) {
-                return response()->json(['error' => 'Unauthorized'], 403);
+                return response()->json(['error' => __('messages.unauthorized')], 403);
             }
             $query->where('school_id', $schoolId);
         }
@@ -53,7 +55,7 @@ class StudentDraftController extends Controller
             // TEMPORARY diagnostic fields — remove once the repeated 403 on
             // student-drafts is root-caused. Reveals only IDs, not sensitive data.
             return response()->json([
-                'error' => 'Unauthorized',
+                'error' => __('messages.unauthorized'),
                 'debug' => [
                     'draft_id' => $draft->id,
                     'draft_user_id' => $draft->user_id,
@@ -64,9 +66,9 @@ class StudentDraftController extends Controller
             ], 403);
         }
 
-        $allowed = $this->userSchoolIds($request);
+        $allowed = Tenant::active() ? null : $this->userSchoolIds($request);
         if ($allowed !== null && ! in_array($draft->school_id, $allowed, true)) {
-            return response()->json(['error' => 'Unauthorized'], 403);
+            return response()->json(['error' => __('messages.unauthorized')], 403);
         }
 
         $draft->update(['last_accessed_at' => now()]);
@@ -78,17 +80,24 @@ class StudentDraftController extends Controller
     {
         $user = $request->user();
         if (! $user) {
-            return response()->json(['error' => 'Unauthorized'], 401);
+            return response()->json(['error' => __('messages.unauthorized')], 401);
         }
 
-        $schoolId = (int) $request->input('school_id');
-        $allowed = $this->userSchoolIds($request);
-        if ($allowed !== null && ! in_array($schoolId, $allowed, true)) {
-            return response()->json(['error' => 'Unauthorized'], 403);
+        // InitializeTenancy strips school_id from tenant-mode requests — the
+        // tenant's own school is used instead, and student_drafts carries no
+        // school_id column there to check ownership against in the first place.
+        if (Tenant::active()) {
+            $schoolId = Tenant::school()?->id;
+        } else {
+            $schoolId = (int) $request->input('school_id');
+            $allowed = $this->userSchoolIds($request);
+            if ($allowed !== null && ! in_array($schoolId, $allowed, true)) {
+                return response()->json(['error' => __('messages.unauthorized')], 403);
+            }
         }
 
         $rules = [
-            'school_id' => 'required|integer|exists:schools,id',
+            'school_id' => Tenant::active() ? 'sometimes|integer' : 'required|integer|exists:schools,id',
             'current_step' => 'nullable|integer|between:1,6',
             'first_name' => 'nullable|string|max:100',
             'middle_name' => 'nullable|string|max:100',
@@ -133,8 +142,8 @@ class StudentDraftController extends Controller
         $validated['last_accessed_at'] = now();
 
         $draft = StudentDraft::updateOrCreate(
-            ['user_id' => $user->id, 'school_id' => $schoolId],
-            $validated
+            Tenant::stripSchoolId(['user_id' => $user->id, 'school_id' => $schoolId]),
+            Tenant::stripSchoolId($validated)
         );
 
         return response()->json(['data' => $draft], 201);
@@ -147,7 +156,7 @@ class StudentDraftController extends Controller
             // TEMPORARY diagnostic fields — remove once the repeated 403 on
             // student-drafts is root-caused. Reveals only IDs, not sensitive data.
             return response()->json([
-                'error' => 'Unauthorized',
+                'error' => __('messages.unauthorized'),
                 'debug' => [
                     'draft_id' => $draft->id,
                     'draft_user_id' => $draft->user_id,
@@ -158,9 +167,9 @@ class StudentDraftController extends Controller
             ], 403);
         }
 
-        $allowed = $this->userSchoolIds($request);
+        $allowed = Tenant::active() ? null : $this->userSchoolIds($request);
         if ($allowed !== null && ! in_array($draft->school_id, $allowed, true)) {
-            return response()->json(['error' => 'Unauthorized'], 403);
+            return response()->json(['error' => __('messages.unauthorized')], 403);
         }
 
         $rules = [
@@ -216,7 +225,7 @@ class StudentDraftController extends Controller
             // TEMPORARY diagnostic fields — remove once the repeated 403 on
             // student-drafts is root-caused. Reveals only IDs, not sensitive data.
             return response()->json([
-                'error' => 'Unauthorized',
+                'error' => __('messages.unauthorized'),
                 'debug' => [
                     'draft_id' => $draft->id,
                     'draft_user_id' => $draft->user_id,
@@ -227,9 +236,9 @@ class StudentDraftController extends Controller
             ], 403);
         }
 
-        $allowed = $this->userSchoolIds($request);
+        $allowed = Tenant::active() ? null : $this->userSchoolIds($request);
         if ($allowed !== null && ! in_array($draft->school_id, $allowed, true)) {
-            return response()->json(['error' => 'Unauthorized'], 403);
+            return response()->json(['error' => __('messages.unauthorized')], 403);
         }
 
         $draft->delete();

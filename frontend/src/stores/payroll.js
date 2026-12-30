@@ -7,6 +7,7 @@ export const usePayrollStore = defineStore('payroll', () => {
   const loading = ref(false)
   const error = ref('')
   const pagination = ref({})
+  const summary = ref({})
 
   async function fetchPayroll(params = {}) {
     loading.value = true
@@ -15,6 +16,7 @@ export const usePayrollStore = defineStore('payroll', () => {
       const { data } = await api.get('/payroll', { params })
       payroll.value = data.data || data
       pagination.value = data.meta || {}
+      summary.value = data.summary || {}
     } catch (e) {
       error.value = e?.response?.data?.message || 'Hitilafu wakati wa kupakia data'
     } finally {
@@ -37,5 +39,5 @@ export const usePayrollStore = defineStore('payroll', () => {
     return data
   }
 
-  return { payroll, loading, error, pagination, fetchPayroll, createPayrollEntry, markPaid, bulkGenerate }
+  return { payroll, loading, error, pagination, summary, fetchPayroll, createPayrollEntry, markPaid, bulkGenerate }
 })

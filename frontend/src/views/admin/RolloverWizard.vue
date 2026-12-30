@@ -219,7 +219,7 @@ function countByAction(action) {
 async function fetchPreview() {
   setupError.value = ''
   if (!setup.value.school_id || !setup.value.from_year_id || !setup.value.new_year_name.trim()) {
-    setupError.value = 'Jaza sehemu zote zinazohitajika'
+    setupError.value = t('ui.rolloverWizard.fillInAllRequiredFields')
     return
   }
   previewing.value = true

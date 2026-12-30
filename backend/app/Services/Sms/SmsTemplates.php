@@ -178,6 +178,14 @@ class SmsTemplates
         return "ShulePay: Taarifa ya Kutokuhudhuria - {$studentName}{$adm} wa {$className} HAKUHUDHURIA tarehe {$date}. Wasiliana na mzazi/mlezi.";
     }
 
+    /** SMS sent directly to the student's guardian when their child is absent. */
+    public static function absenceAlertGuardian(string $studentName, string $className, string $date, ?string $admissionNumber = null): string
+    {
+        $adm = $admissionNumber ? " ({$admissionNumber})" : '';
+
+        return "ShulePay: Mtoto wako {$studentName}{$adm} wa {$className} HAKUHUDHURIA shule tarehe {$date}. Kama una tatizo, wasiliana na shule.";
+    }
+
     // ── WEEKLY SUMMARY (to owner) ─────────────────────────────────────────────
 
     public static function weeklySummary(string $schoolName, int $collectionsCents, int $pendingCents, int $invoiceCount): string

@@ -40,7 +40,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
+          php-version: '8.4'
           extensions: mbstring, pdo_mysql, bcmath, gd, zip, intl
           coverage: none
 
@@ -196,4 +196,4 @@ jobs:
 
   # JOB 4 — DEPLOY: images are now on Docker Hub.
   # Pull and run manually on the server:
-  #   cd /www/shulepay-demo && docker compose -f docker-compose.prod.yml pull && ./deploy.sh deploy
+  #   the demo is pinned: see docker-compose.demo.yml and /www/shulepay-demo-v2

@@ -43,8 +43,12 @@ class ClassFeeCollection
             ->join('invoices', 'invoices.id', '=', "{$paymentTable}.invoice_id")
             ->leftJoin('enrollments', function ($join) {
                 $join->on('enrollments.student_id', '=', 'invoices.student_id')
-                    ->on('enrollments.school_id', '=', 'invoices.school_id')
                     ->on('enrollments.academic_year_id', '=', 'invoices.academic_year_id');
+
+                // A tenant database is one school: its tables have no school_id to match on.
+                if (! app()->bound('tenancy.initialized')) {
+                    $join->on('enrollments.school_id', '=', 'invoices.school_id');
+                }
             })
             ->when($schoolId, fn ($q) => $q->where("{$paymentTable}.school_id", $schoolId))
             ->groupBy('enrollments.school_class_id')
@@ -112,15 +116,18 @@ class ClassFeeCollection
             ->join('invoices', 'invoices.id', '=', "{$paymentTable}.invoice_id")
             ->leftJoin('enrollments', function ($join) {
                 $join->on('enrollments.student_id', '=', 'invoices.student_id')
-                    ->on('enrollments.school_id', '=', 'invoices.school_id')
                     ->on('enrollments.academic_year_id', '=', 'invoices.academic_year_id');
+
+                // A tenant database is one school: its tables have no school_id to match on.
+                if (! app()->bound('tenancy.initialized')) {
+                    $join->on('enrollments.school_id', '=', 'invoices.school_id');
+                }
             })
             ->whereNull('enrollments.id')
             ->when($schoolId, fn ($q) => $q->where("{$paymentTable}.school_id", $schoolId))
             ->select([
                 "{$paymentTable}.id", "{$paymentTable}.amount_cents", "{$paymentTable}.paid_at",
                 'invoices.student_id', 'invoices.invoice_number', 'invoices.academic_year_id',
-                'invoices.school_id AS invoice_school_id',
             ])
             ->orderBy('invoices.student_id')
             ->orderBy("{$paymentTable}.paid_at")

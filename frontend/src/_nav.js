@@ -25,7 +25,13 @@ export default [
   },
   {
     component: 'CNavTitle',
-    name: 'Pages',
+    name: 'Account',
+  },
+  {
+    component: 'CNavItem',
+    name: 'Billing & Subscription',
+    to: '/billing',
+    icon: 'cil-credit-card',
   },
   {
     component: 'CNavItem',

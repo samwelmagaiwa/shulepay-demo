@@ -350,7 +350,7 @@ const fetchPendingPatients = () => {}
                 <span v-else>{{ totalDiscounted }}</span>
                 <CIcon :icon="showDiscountList ? cilChevronTop : cilChevronBottom" size="sm" class="ms-1 dropdown-arrow" />
               </h3>
-              <span class="stat-label">{{ t('dashboard.cardDiscounted', 'STUDENTS WITH DISCOUNT') }}</span>
+              <span class="stat-label">{{ t('dashboard.cardDiscounted', t('dashboard.cardDiscounted')) }}</span>
             </div>
           </div>
 
@@ -360,12 +360,12 @@ const fetchPendingPatients = () => {}
               <div class="spinner-border spinner-border-sm text-danger" role="status"></div>
             </div>
             <div v-else-if="discountedByClass.length === 0" class="no-data-text">
-              {{ t('dashboard.noDiscountedStudents', 'No students with a discount') }}
+              {{ t('dashboard.noDiscountedStudents', t('dashboard.noDiscountedStudents')) }}
             </div>
             <div v-else class="patient-list">
               <!-- Total row -->
               <div class="patient-item absent-total-row">
-                <span class="mr-number fw-bold">Jumla</span>
+                <span class="mr-number fw-bold">{{ t('common.total') }}</span>
                 <span class="absent-count-badge absent-count-total">{{ totalDiscounted }}</span>
               </div>
               <!-- Per class rows -->
@@ -797,7 +797,7 @@ const fetchPendingPatients = () => {}
 }
 
 .red-theme-active {
-  background-color: white !important;
+  background-color: var(--cui-body-bg, #fff) !important;
   border-left: 4px solid #ef4444 !important;
   border-top: 1px solid #fee2e2 !important;
   border-right: 1px solid #fee2e2 !important;
@@ -806,7 +806,7 @@ const fetchPendingPatients = () => {}
 }
 
 .orange-theme-active {
-  background-color: white !important;
+  background-color: var(--cui-body-bg, #fff) !important;
   border-left: 4px solid #f97316 !important;
   border-top: 1px solid #ffedd5 !important;
   border-right: 1px solid #ffedd5 !important;
@@ -1064,7 +1064,7 @@ const fetchPendingPatients = () => {}
 .stat-card {
   height: 100%;
   padding: 0.7rem 0.6rem !important;
-  background: white;
+  background: var(--cui-body-bg, #fff);
   border-radius: 12px;
   display: flex;
   flex-direction: column;
@@ -1092,4 +1092,8 @@ const fetchPendingPatients = () => {}
   width: 16px !important;
   height: 16px !important;
 }
+
+:global([data-coreui-theme='dark']) .stat-card,
+:global([data-coreui-theme='dark']) .red-theme-active,
+:global([data-coreui-theme='dark']) .orange-theme-active { background-color: #2a3140 !important; }
 </style>

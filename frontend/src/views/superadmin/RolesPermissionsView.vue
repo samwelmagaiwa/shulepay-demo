@@ -1,6 +1,37 @@
-<script setup>
+﻿<script setup>
 import { ref, computed, onMounted } from 'vue'
 import api from '@/services/api'
+import { useI18n } from 'vue-i18n'
+import { useAuthStore } from '@/stores/auth'
+
+const { t, te } = useI18n()
+const auth = useAuthStore()
+
+// The same screen serves two people. The platform superadmin works on every school's roles and users
+// (/superadmin/*, including multi-school access). A school owner reaches it from Administration and
+// only ever sees their own school's staff, limited to what a school may grant (/access/*).
+const isPlatform = computed(() => auth.isSuperAdmin)
+const base = computed(() => (isPlatform.value ? '/superadmin' : '/access'))
+const canEditRoles = ref(true)
+const enforce = ref(false)
+const canEnforce = ref(false)
+const enforceSaving = ref(false)
+const enforceError = ref('')
+
+async function toggleEnforce(e) {
+  const want = e.target.checked
+  enforceSaving.value = true
+  enforceError.value = ''
+  try {
+    await api.put('/access/enforcement', { enforce: want })
+    enforce.value = want
+  } catch (err) {
+    e.target.checked = enforce.value
+    enforceError.value = err.response?.data?.message || t('access.enforceFailed')
+  } finally {
+    enforceSaving.value = false
+  }
+}
 
 // ── State ─────────────────────────────────────────────────────────────────────
 const roles          = ref([])
@@ -21,12 +52,20 @@ const isRestriction = (perm) => String(perm).endsWith('_restricted')
 // reads as a state rather than an instruction. 'restrict editing' is the action
 // the tick actually performs.
 function permLabel(perm) {
-  if (perm === 'multi_school') return 'Multi-School Access'
+  if (perm === 'multi_school') return te('access.verbs.multi_school') ? t('access.verbs.multi_school') : 'Multi-School Access'
   const tail = String(perm).split('.')[1] ?? perm
+  // Translated when the screen knows the action; otherwise the old readable fallback.
+  if (te(`access.verbs.${tail}`)) return t(`access.verbs.${tail}`)
   if (isRestriction(perm)) {
     return '🔒 restrict ' + tail.replace('_restricted', '') + 'ing'
   }
   return tail.replace(/_/g, ' ')
+}
+
+// A module's heading in the reader's language (the server sends the English names).
+function moduleLabel(module) {
+  const key = `access.groups.${String(module).toLowerCase().replace(/ /g, '_')}`
+  return te(key) ? t(key) : module
 }
 const savingPerms    = ref(false)
 const permSaved      = ref(false)
@@ -53,7 +92,7 @@ const userGrantedSchools   = ref([])        // schools this user can already acc
 const schoolAccessLoading  = ref(false)
 const schoolGranting       = ref(null)      // schoolId currently being saved
 // Always show the school panel — let superadmin manage access directly
-const showSchoolPanel = computed(() => true)
+const showSchoolPanel = computed(() => isPlatform.value)
 
 // create role form
 const showCreate     = ref(false)
@@ -69,9 +108,12 @@ async function load() {
   loading.value = true
   error.value   = ''
   try {
-    const { data } = await api.get('/superadmin/roles')
+    const { data } = await api.get(`${base.value}/roles`)
     roles.value          = data.roles
     allPermissions.value = data.all_permissions
+    canEditRoles.value   = data.can_edit_roles !== false
+    enforce.value        = !!data.enforce
+    canEnforce.value     = !!data.can_enforce
   } catch (e) {
     error.value = e?.response?.data?.message || 'Failed to load roles'
   } finally {
@@ -93,7 +135,7 @@ async function loadRoleUsers(roleName) {
   roleUsersLoading.value = true
   roleUsers.value = []
   try {
-    const { data } = await api.get('/superadmin/users', { params: { role: roleName, per_page: 100 } })
+    const { data } = await api.get(`${base.value}/users`, { params: { role: roleName, per_page: 100 } })
     roleUsers.value = data.data ?? data
   } catch {
     roleUsers.value = []
@@ -128,8 +170,9 @@ function moduleState(perms) {
 async function savePermissions() {
   if (!activeRole.value) return
   savingPerms.value = true
+  error.value = ''
   try {
-    const { data } = await api.put(`/superadmin/roles/${activeRole.value.id}/permissions`, {
+    const { data } = await api.put(`${base.value}/roles/${activeRole.value.id}/permissions`, {
       permissions: [...activePerms.value],
     })
     const idx = roles.value.findIndex(r => r.id === activeRole.value.id)
@@ -163,10 +206,10 @@ function openUserPerms(user) {
     userForbiddenSnapshot.value = new Set(forbidNames)
 
     userPermModal.value = true
-    loadSchoolAccessData(user.id)
+    if (isPlatform.value) loadSchoolAccessData(user.id)
   } catch (e) {
     console.error('[openUserPerms] error:', e)
-    userPermError.value = 'Imeshindwa kufungua dirisha. Jaribu tena.'
+    userPermError.value = t('ui.rolesPermissionsView.failedToOpenTheWindow')
     userPermModal.value = true
   }
 }
@@ -308,7 +351,7 @@ const directPermsToSave = computed(() => [...userPerms.value].filter(p => !userP
 async function saveUserPermissions() {
   if (!selectedUser.value) return
   if (schoolGranting.value || schoolAccessLoading.value) {
-    userPermError.value = 'Subiri operesheni ya shule ikamilike kwanza.'
+    userPermError.value = t('ui.rolesPermissionsView.waitForTheSchoolOperation')
     return
   }
   if (!userPermsChanged.value) return
@@ -332,7 +375,7 @@ async function saveUserPermissions() {
         && !userPermsBase.value.has('multi_school'))
       || (userPermsBase.value.has('multi_school') && forbidToSave.includes('multi_school'))
 
-    const { data } = await api.put(`/superadmin/users/${selectedUser.value.id}/permissions`, {
+    const { data } = await api.put(`${base.value}/users/${selectedUser.value.id}/permissions`, {
       permissions: directToSave,
       forbidden_permissions: forbidToSave,
     })
@@ -390,9 +433,9 @@ const multiSchoolUsers = computed(() =>
 // ── Create role ───────────────────────────────────────────────────────────────
 async function createRole() {
   createError.value = ''
-  if (!newRoleName.value.trim()) { createError.value = 'Role name is required'; return }
+  if (!newRoleName.value.trim()) { createError.value = t('ui.rolesPermissionsView.roleNameIsRequired'); return }
   const slug = newRoleName.value.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z_]/g, '')
-  if (!slug) { createError.value = 'Use only letters and underscores'; return }
+  if (!slug) { createError.value = t('ui.rolesPermissionsView.useOnlyLettersAndUnderscores'); return }
 
   creating.value = true
   try {
@@ -424,16 +467,17 @@ async function deleteRole() {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-const SYSTEM_ROLES = ['superadmin', 'owner', 'accountant', 'parent',
-                      'teacher', 'head_teacher', 'headmaster', 'academic_teacher']
+const SYSTEM_ROLES = ['superadmin', 'admin', 'accountant', 'parent',
+                      'teacher_pri', 'teacher_sec', 'head_teacher', 'headmaster',
+                      'academic_pri', 'academic_sec']
 
 function isSystem(role) { return SYSTEM_ROLES.includes(role.name) }
 
 function roleBadgeColor(name) {
   const map = {
-    superadmin: 'danger', owner: 'success', accountant: 'info',
-    teacher: 'primary', head_teacher: 'primary', headmaster: 'dark',
-    academic_teacher: 'warning', parent: 'secondary',
+    superadmin: 'danger', admin: 'success', accountant: 'info',
+    teacher_pri: 'primary', teacher_sec: 'primary', head_teacher: 'primary', headmaster: 'dark',
+    academic_pri: 'warning', academic_sec: 'warning', parent: 'secondary',
   }
   return map[name] ?? 'secondary'
 }
@@ -453,25 +497,41 @@ function initials(name) {
   <!-- Full-height layout: header row + two-column body, each column scrolls independently -->
   <div class="d-flex flex-column" style="height:calc(100vh - 56px); padding:0.5rem 1rem 0.5rem;">
 
+    <CAlert v-if="!isPlatform" color="info" class="py-2 px-3 small flex-shrink-0 mb-2">
+      {{ $t('access.intro') }}
+      <span v-if="!canEditRoles" class="d-block mt-1">{{ $t('access.rolesShared') }}</span>
+    </CAlert>
+
+    <div v-if="!isPlatform && canEnforce" class="border rounded-3 px-3 py-2 mb-2 flex-shrink-0 d-flex align-items-start gap-3">
+      <CFormSwitch :model-value="enforce" :disabled="enforceSaving" size="lg" @change="toggleEnforce" />
+      <div class="small">
+        <div class="fw-semibold">{{ $t('access.enforceTitle') }}
+          <CBadge :color="enforce ? 'success' : 'secondary'" class="ms-1">{{ enforce ? $t('access.on') : $t('access.off') }}</CBadge>
+        </div>
+        <div class="text-body-secondary">{{ enforce ? $t('access.enforceOn') : $t('access.enforceOff') }}</div>
+        <div v-if="enforceError" class="text-danger">{{ enforceError }}</div>
+      </div>
+    </div>
+
     <!-- Header row: title + both action buttons -->
     <div class="d-flex align-items-center justify-content-between mb-2 flex-shrink-0">
-      <h6 class="mb-0 fw-bold">Roles &amp; Permissions</h6>
+      <div></div>
       <div class="d-flex align-items-center gap-2">
         <CAlert v-if="error" color="danger" class="mb-0 py-1 px-3 small" dismissible @close="error = ''">{{ error }}</CAlert>
-        <CButton color="success" size="sm" @click="showCreate = true; newRoleName = ''; createError = ''">
-          + Create Role
+        <CButton v-if="isPlatform" color="success" size="sm" @click="showCreate = true; newRoleName = ''; createError = ''">
+          {{ $t('ui.rolesPermissionsView.createRole') }}
         </CButton>
         <CButton
-          v-if="activeRole"
+          v-if="activeRole && canEditRoles"
           color="success" size="sm"
           :disabled="savingPerms"
           @click="savePermissions"
           style="min-width:140px;"
         >
           <CSpinner v-if="savingPerms" size="sm" class="me-1" />
-          Save Permissions
+          {{ $t('ui.rolesPermissionsView.savePermissions') }}
         </CButton>
-        <CAlert v-if="permSaved" color="success" class="mb-0 py-1 px-3 small">Saved ✓</CAlert>
+        <CAlert v-if="permSaved" color="success" class="mb-0 py-1 px-3 small">{{ $t('ui.rolesPermissionsView.saved') }}</CAlert>
       </div>
     </div>
 
@@ -485,7 +545,7 @@ function initials(name) {
         <!-- Roles list — scrolls internally, shrinks to make room for users card -->
         <CCard class="border-0 shadow-sm mb-3 d-flex flex-column" style="flex:1 1 0; min-height:0; overflow:hidden;">
           <CCardHeader class="fw-bold bg-transparent border-bottom flex-shrink-0">
-            Roles <CBadge color="secondary" class="ms-1">{{ roles.length }}</CBadge>
+            {{ $t('ui.rolesPermissionsView.roles') }} <CBadge color="secondary" class="ms-1">{{ roles.length }}</CBadge>
           </CCardHeader>
           <CCardBody class="p-0" style="overflow-y:auto; flex:1 1 0;">
             <div
@@ -501,7 +561,7 @@ function initials(name) {
                 <div class="fw-semibold small">{{ role.name }}</div>
                 <div class="text-muted" style="font-size:.72rem;">
                   {{ permCount(role) }} permission{{ permCount(role) !== 1 ? 's' : '' }}
-                  <span v-if="isSystem(role)" class="ms-1 text-warning">⚙ system</span>
+                  <span v-if="isSystem(role)" class="ms-1 text-warning">{{ $t('ui.rolesPermissionsView.system') }}</span>
                 </div>
               </div>
               <div class="d-flex align-items-center gap-1">
@@ -509,27 +569,27 @@ function initials(name) {
                   {{ role.name }}
                 </CBadge>
                 <CButton
-                  v-if="!isSystem(role)"
+                  v-if="isPlatform && !isSystem(role)"
                   size="sm" color="danger" variant="ghost"
                   style="padding:2px 6px;"
                   @click.stop="confirmDelete = role"
                 >✕</CButton>
               </div>
             </div>
-            <div v-if="!roles.length" class="text-center text-muted py-4 small">No roles found</div>
+            <div v-if="!roles.length" class="text-center text-muted py-4 small">{{ $t('ui.rolesPermissionsView.noRolesFound') }}</div>
           </CCardBody>
         </CCard>
 
         <!-- Users in selected role — always visible at bottom, scrolls internally -->
         <CCard v-if="activeRole" class="border-0 shadow-sm flex-shrink-0" style="max-height:45%; overflow:hidden;">
           <CCardHeader class="bg-transparent border-bottom d-flex align-items-center justify-content-between">
-            <span class="fw-bold small">Users with <code>{{ activeRole.name }}</code></span>
+            <span class="fw-bold small">{{ $t('ui.rolesPermissionsView.usersWith') }} <code>{{ activeRole.name }}</code></span>
             <CSpinner v-if="roleUsersLoading" size="sm" />
             <CBadge v-else color="secondary">{{ roleUsers.length }}</CBadge>
           </CCardHeader>
           <CCardBody class="p-0" style="overflow-y:auto; max-height:calc(45vh - 60px);">
             <div v-if="!roleUsersLoading && !roleUsers.length" class="text-center text-muted py-3 small">
-              No users with this role
+              {{ $t('ui.rolesPermissionsView.noUsersWithThisRole') }}
             </div>
             <div
               v-for="u in roleUsers" :key="u.id"
@@ -544,7 +604,7 @@ function initials(name) {
                 <div>
                   <div class="fw-semibold" style="font-size:.82rem;">{{ u.name }}</div>
                   <div class="text-muted" style="font-size:.7rem;">
-                    {{ u.school?.name ?? 'No school' }}
+                    {{ u.school?.name ?? $t('ui.rolesPermissionsView.noSchool') }}
                     <span v-if="userDirectCount(u) > 0" class="ms-1 text-success">
                       +{{ userDirectCount(u) }} extra
                     </span>
@@ -556,7 +616,7 @@ function initials(name) {
                 style="font-size:.7rem; padding:2px 8px; white-space:nowrap;"
                 @click="openUserPerms(u)"
               >
-                Manage
+                {{ $t('common.manage') }}
               </CButton>
             </div>
           </CCardBody>
@@ -570,7 +630,7 @@ function initials(name) {
           <template v-if="!activeRole">
             <CCardBody class="text-center text-muted py-5">
               <div class="display-6 mb-2">🔐</div>
-              <div>Select a role on the left to manage its permissions</div>
+              <div>{{ $t('ui.rolesPermissionsView.selectARoleOnThe') }}</div>
             </CCardBody>
           </template>
 
@@ -583,15 +643,15 @@ function initials(name) {
             <CCardBody style="overflow-y:auto; flex:1 1 0;">
 
               <!-- Multi-School Access — always pinned first, full-width, prominent -->
-              <div class="mb-3 rounded-3 overflow-hidden" style="border:2px solid #0d6efd;">
+              <div v-if="isPlatform" class="mb-3 rounded-3 overflow-hidden" style="border:2px solid #0d6efd;">
                 <div class="d-flex align-items-center justify-content-between px-3 py-2"
                   style="background:linear-gradient(135deg,#0d6efd18,#0d6efd08);">
                   <div class="d-flex align-items-center gap-2">
                     <span style="font-size:1.2rem;">🏫</span>
                     <div>
-                      <div class="fw-bold text-primary">Multi-School Access</div>
+                      <div class="fw-bold text-primary">{{ $t('ui.rolesPermissionsView.multiSchoolAccess') }}</div>
                       <div class="text-muted" style="font-size:.72rem;">
-                        Users with this permission can be granted access to multiple schools and switch between them after login.
+                        {{ $t('ui.rolesPermissionsView.usersWithThisPermissionCan') }}
                       </div>
                     </div>
                   </div>
@@ -613,7 +673,7 @@ function initials(name) {
                       </svg>
                     </div>
                     <span class="fw-semibold">
-                      {{ activePerms.has('multi_school') ? 'Enabled for this role' : 'Enable for this role' }}
+                      {{ activePerms.has('multi_school') ? $t('ui.rolesPermissionsView.enabledForThisRole') : $t('ui.rolesPermissionsView.enableForThisRole') }}
                     </span>
                   </div>
                 </div>
@@ -632,7 +692,7 @@ function initials(name) {
                       style="cursor:pointer;"
                       @click="toggleModule(perms)"
                     >
-                      <span class="fw-semibold small">{{ module }}</span>
+                      <span class="fw-semibold small">{{ moduleLabel(module) }}</span>
                       <div class="d-flex align-items-center gap-1">
                         <small class="opacity-75">{{ perms.filter(p => activePerms.has(p)).length }}/{{ perms.length }}</small>
                       </div>
@@ -691,7 +751,7 @@ function initials(name) {
             <div>
               <div class="fw-bold" style="font-size:1rem;">{{ selectedUser?.name }}</div>
               <div class="text-muted small fw-normal">
-                {{ selectedUser?.school?.name ?? 'No school' }} &middot;
+                {{ selectedUser?.school?.name ?? $t('ui.rolesPermissionsView.noSchool') }} &middot;
                 Role: <code>{{ activeRole?.name }}</code>
               </div>
             </div>
@@ -704,15 +764,15 @@ function initials(name) {
         <div class="d-flex align-items-center gap-3 px-4 py-2 border-bottom bg-light flex-wrap" style="font-size:.78rem;">
           <div class="d-flex align-items-center gap-1">
             <div style="width:14px;height:14px;background:#007f3e;border-radius:50%;"></div>
-            <span class="text-muted">Role permission</span>
+            <span class="text-muted">{{ $t('ui.rolesPermissionsView.rolePermission') }}</span>
           </div>
           <div class="d-flex align-items-center gap-1">
             <div style="width:14px;height:14px;background:#0d6efd;border-radius:50%;"></div>
-            <span class="text-muted">Extra (user only)</span>
+            <span class="text-muted">{{ $t('ui.rolesPermissionsView.extraUserOnly') }}</span>
           </div>
           <div class="d-flex align-items-center gap-1">
             <div style="width:14px;height:14px;background:#dc3545;border-radius:50%;"></div>
-            <span class="text-muted">Denied (overrides role)</span>
+            <span class="text-muted">{{ $t('ui.rolesPermissionsView.deniedOverridesRole') }}</span>
           </div>
           <div class="ms-auto d-flex align-items-center gap-3">
             <span v-if="userExtraCount > 0" class="fw-semibold text-primary">+{{ userExtraCount }} extra</span>
@@ -721,7 +781,7 @@ function initials(name) {
               style="font-size:.72rem; padding:2px 10px; white-space:nowrap;"
               :disabled="userExtraCount === 0 && userForbiddenCount === 0"
               @click="resetToRoleDefaults"
-            >↺ Reset to role defaults</CButton>
+            >{{ $t('ui.rolesPermissionsView.resetToRoleDefaults') }}</CButton>
           </div>
         </div>
 
@@ -730,11 +790,11 @@ function initials(name) {
         <div style="max-height:60vh; overflow-y:auto;" class="p-3">
 
           <!-- ── Multi-School Access Panel — always visible, full-width ─────── -->
-          <div class="mb-3 rounded-3 overflow-hidden" style="border:2px solid #0d6efd;">
+          <div v-if="isPlatform" class="mb-3 rounded-3 overflow-hidden" style="border:2px solid #0d6efd;">
             <div class="d-flex align-items-center justify-content-between px-3 py-2"
               style="background:linear-gradient(135deg,#0d6efd18,#0d6efd08);">
               <div>
-                <div class="fw-bold text-primary">🏫 Multi-School Access</div>
+                <div class="fw-bold text-primary">{{ $t('ui.rolesPermissionsView.multiSchoolAccess2') }}</div>
                 <div class="text-muted" style="font-size:.72rem;">
                   Toggle schools below. Primary school is always accessible — only grant extras.
                   Granting any school automatically gives the <code>multi_school</code> permission.
@@ -748,8 +808,8 @@ function initials(name) {
               </div>
             </div>
             <div class="p-3">
-              <div v-if="schoolAccessLoading" class="text-center py-2 text-muted small">Loading schools…</div>
-              <div v-else-if="!allSchools.length" class="text-muted small">No active schools found.</div>
+              <div v-if="schoolAccessLoading" class="text-center py-2 text-muted small">{{ $t('ui.rolesPermissionsView.loadingSchools') }}</div>
+              <div v-else-if="!allSchools.length" class="text-muted small">{{ $t('ui.rolesPermissionsView.noActiveSchoolsFound') }}</div>
               <div v-else class="d-flex flex-wrap gap-2">
                 <div
                   v-for="school in allSchools" :key="school.id"
@@ -785,12 +845,12 @@ function initials(name) {
                     v-if="school.id === selectedUser?.school_id"
                     class="badge text-success ms-1"
                     style="background:#007f3e20; font-size:.6rem;"
-                  >primary</span>
+                  >{{ $t('common.primary') }}</span>
                   <span
                     v-else-if="userGrantedSchools.includes(school.id)"
                     class="badge text-primary ms-1"
                     style="background:#0d6efd20; font-size:.6rem;"
-                  >granted</span>
+                  >{{ $t('ui.rolesPermissionsView.granted') }}</span>
                 </div>
               </div>
             </div>
@@ -810,11 +870,11 @@ function initials(name) {
                       : 'background:#f8f9fa;'"
                   @click="toggleUserModule(perms)"
                 >
-                  <span class="fw-semibold small">{{ module }}</span>
+                  <span class="fw-semibold small">{{ moduleLabel(module) }}</span>
                   <div class="d-flex align-items-center gap-2">
                     <small class="opacity-75">
                       {{ perms.filter(p => userHasPerm(p)).length }}/{{ perms.length }}
-                      <span v-if="perms.some(p => userForbidden.value.has(p))" class="text-danger ms-1">
+                      <span v-if="perms.some(p => userForbidden.has(p))" class="text-danger ms-1">
                         ({{ perms.filter(p => userForbidden.value.has(p)).length }} denied)
                       </span>
                     </small>
@@ -872,7 +932,7 @@ function initials(name) {
       <CModalFooter class="border-top">
         <div class="me-auto text-muted small d-flex align-items-center gap-3 flex-wrap">
           <span v-if="schoolGranting || schoolAccessLoading" class="text-warning fw-semibold">
-            ⏳ School operation in progress…
+            {{ $t('ui.rolesPermissionsView.schoolOperationInProgress') }}
           </span>
           <template v-else-if="userPermsChanged">
             <span v-if="directPermsToSave.length > 0" class="text-primary">
@@ -882,13 +942,13 @@ function initials(name) {
               {{ userForbiddenCount }} denied
             </span>
             <span v-if="directPermsToSave.length === 0 && userForbiddenCount === 0" class="text-muted">
-              Reset to role defaults
+              {{ $t('ui.rolesPermissionsView.resetToRoleDefaults2') }}
             </span>
           </template>
-          <span v-else class="text-muted">🟢 role &nbsp;🔵 user &nbsp;🔴 denied</span>
+          <span v-else class="text-muted">{{ $t('ui.rolesPermissionsView.roleUserDenied') }}</span>
         </div>
-        <CAlert v-if="userPermSaved && !userPermsChanged" color="success" class="mb-0 py-1 px-3 small">Saved ✓</CAlert>
-        <CButton color="secondary" variant="ghost" @click="userPermModal = false; userPermSaved = false">Close</CButton>
+        <CAlert v-if="userPermSaved && !userPermsChanged" color="success" class="mb-0 py-1 px-3 small">{{ $t('ui.rolesPermissionsView.saved') }}</CAlert>
+        <CButton color="secondary" variant="ghost" @click="userPermModal = false; userPermSaved = false">{{ $t('common.close') }}</CButton>
         <CButton
           color="primary"
           :disabled="savingUserPerms || !!schoolGranting || schoolAccessLoading || !userPermsChanged"
@@ -896,47 +956,45 @@ function initials(name) {
           style="min-width:160px;"
         >
           <CSpinner v-if="savingUserPerms" size="sm" class="me-1"/>
-          {{ userPermsChanged ? 'Save User Permissions' : 'No Changes' }}
+          {{ userPermsChanged ? $t('ui.rolesPermissionsView.saveUserPermissions') : $t('ui.rolesPermissionsView.noChanges') }}
         </CButton>
       </CModalFooter>
     </CModal>
 
     <!-- Create Role Modal -->
     <CModal :visible="showCreate" @close="showCreate = false" size="sm" backdrop="static">
-      <CModalHeader><CModalTitle>Create New Role</CModalTitle></CModalHeader>
+      <CModalHeader><CModalTitle>{{ $t('ui.rolesPermissionsView.createNewRole') }}</CModalTitle></CModalHeader>
       <CModalBody>
         <CAlert v-if="createError" color="danger" class="py-2 small">{{ createError }}</CAlert>
-        <CFormLabel class="fw-semibold">Role Name</CFormLabel>
+        <CFormLabel class="fw-semibold">{{ $t('ui.rolesPermissionsView.roleName') }}</CFormLabel>
         <CFormInput
           v-model="newRoleName"
-          placeholder="e.g. librarian"
+          :placeholder="$t('ui.rolesPermissionsView.eGLibrarian')"
           @keyup.enter="createRole"
           autofocus
         />
         <div class="text-muted small mt-1">
-          Lowercase letters and underscores only.
-          Preview: <code>{{ newRoleName.trim().toLowerCase().replace(/\s+/g,'_').replace(/[^a-z_]/g,'') || '—' }}</code>
+          {{ $t('ui.rolesPermissionsView.lowercaseLettersAndUnderscoresOnly') }} <code>{{ newRoleName.trim().toLowerCase().replace(/\s+/g,'_').replace(/[^a-z_]/g,'') || '—' }}</code>
         </div>
       </CModalBody>
       <CModalFooter>
-        <CButton color="secondary" variant="ghost" @click="showCreate = false">Cancel</CButton>
+        <CButton color="secondary" variant="ghost" @click="showCreate = false">{{ $t('common.cancel') }}</CButton>
         <CButton color="success" :disabled="creating || !newRoleName.trim()" @click="createRole">
           <CSpinner v-if="creating" size="sm" class="me-1" />
-          Create Role
+          {{ $t('ui.rolesPermissionsView.createRole2') }}
         </CButton>
       </CModalFooter>
     </CModal>
 
     <!-- Delete Confirm Modal -->
     <CModal :visible="!!confirmDelete" @close="confirmDelete = null" size="sm">
-      <CModalHeader><CModalTitle>Delete Role</CModalTitle></CModalHeader>
+      <CModalHeader><CModalTitle>{{ $t('ui.rolesPermissionsView.deleteRole') }}</CModalTitle></CModalHeader>
       <CModalBody>
-        Delete role <strong>{{ confirmDelete?.name }}</strong>?
-        Any users with this role will lose their access.
+        {{ $t('ui.rolesPermissionsView.deleteRole') }} <strong>{{ confirmDelete?.name }}</strong>{{ $t('ui.rolesPermissionsView.anyUsersWithThisRole') }}
       </CModalBody>
       <CModalFooter>
-        <CButton color="secondary" variant="ghost" @click="confirmDelete = null">Cancel</CButton>
-        <CButton color="danger" @click="deleteRole">Delete</CButton>
+        <CButton color="secondary" variant="ghost" @click="confirmDelete = null">{{ $t('common.cancel') }}</CButton>
+        <CButton color="danger" @click="deleteRole">{{ $t('common.delete') }}</CButton>
       </CModalFooter>
     </CModal>
 

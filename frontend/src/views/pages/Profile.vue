@@ -1,9 +1,6 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useDashboardStore } from '@/stores/dashboard'
-
-const { t } = useI18n()
 import {
   CButton,
   CFormInput,
@@ -13,9 +10,7 @@ import {
   CCardHeader,
   CAvatar,
 } from '@coreui/vue'
-import axios from 'axios'
-
-const dashboard = useDashboardStore()
+import api from '@/services/api'
 const user = ref({
   name: '',
   email: '',
@@ -38,9 +33,7 @@ onMounted(() => {
 
 const fetchProfile = async () => {
   try {
-    const res = await dashboard.api.get('/profile', {
-      headers: { Authorization: `Bearer ${dashboard.token}` },
-    })
+    const res = await api.get('/profile')
     if (res.data.status === 'success') {
       user.value = res.data.data.user
       // Check if avatar is relative path, prepend backend URL if needed
@@ -73,11 +66,7 @@ const updateProfile = async () => {
   formData.append('_method', 'PUT') // Handle PUT
 
   try {
-    const res = await dashboard.api.post('/profile', formData, {
-      headers: {
-        Authorization: `Bearer ${dashboard.token}`,
-      },
-    })
+    const res = await api.post('/profile', formData)
 
     if (res.data.status === 'success') {
       message.value = 'Profile updated successfully!'

@@ -15,6 +15,10 @@ class StoreStudentRequest extends FormRequest
         if ($user->school_id === null) {
             return true;
         } // superadmin
+        // In tenant mode there is no school_id in the request — the DB is already isolated
+        if (app()->bound('tenancy.initialized')) {
+            return true;
+        }
         $requestedSchoolId = $this->integer('school_id');
 
         return $requestedSchoolId === $user->school_id;
@@ -22,6 +26,8 @@ class StoreStudentRequest extends FormRequest
 
     public function rules(): array
     {
+        $tenantMode = app()->bound('tenancy.initialized');
+
         return [
             // Identity fields
             'first_name' => 'required|string|max:100',
@@ -31,7 +37,7 @@ class StoreStudentRequest extends FormRequest
             'notes' => 'nullable|string',
 
             // Enrollment fields
-            'school_id' => 'required|exists:schools,id',
+            'school_id' => $tenantMode ? 'sometimes|integer' : 'required|exists:schools,id',
             'school_class_id' => 'required|exists:school_classes,id',
             'academic_year_id' => 'required|exists:academic_years,id',
             'admitted_at' => 'required|date',

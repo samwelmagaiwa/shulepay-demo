@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Place extends Model
 {
+    protected $connection = 'mysql'; // central DB — Tanzania locations
+
     use HasFactory;
 
     protected $fillable = ['village_id', 'name'];

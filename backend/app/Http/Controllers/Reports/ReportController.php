@@ -15,6 +15,7 @@ use App\Models\Payroll;
 use App\Models\School;
 use App\Models\SchoolClass;
 use App\Models\Student;
+use App\Models\Supplier;
 use App\Models\SupplierPayment;
 use App\Models\Term;
 use App\Services\Reporting\ReportExportService;
@@ -42,6 +43,10 @@ class ReportController extends Controller
      */
     private function activeSchoolId(Request $request): ?int
     {
+        if ($this->isTenantMode()) {
+            return null;
+        }
+
         if ($request->filled('school_id')) {
             return $request->integer('school_id');
         }
@@ -595,18 +600,12 @@ class ReportController extends Controller
 
         $totalAssets = (int) $cashAndBank + (int) $receivables + (int) $fixedAssets;
 
-        // Liabilities: supplier balances owed (total invoiced to suppliers minus payments)
-        // We use approved expenses that are unpaid as a proxy for payables
-        $approvedExpenses = Expense::allSchools()
-            ->where('status', 'approved')
+        // Liabilities: what the school owes its suppliers now (approved bills + opening balances
+        // minus approved payments). A supplier we have overpaid is not a liability.
+        $payables = (int) Supplier::allSchools()
+            ->where('balance_cents', '>', 0)
             ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
-            ->sum('amount_cents');
-
-        $supplierPaymentsTotal = SupplierPayment::allSchools()
-            ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
-            ->sum('amount_cents');
-
-        $payables = max(0, (int) $approvedExpenses - (int) $supplierPaymentsTotal);
+            ->sum('balance_cents');
         $totalLiab = $payables;
 
         // Equity = Assets - Liabilities
@@ -616,22 +615,22 @@ class ReportController extends Controller
         return response()->json([
             'assets' => [
                 'cash_and_bank' => [
-                    'description' => 'Received fees (payments total)',
+                    'description' => __('pdf.reports.balance_sheet.desc_cash'),
                     'amount_cents' => (int) $cashAndBank,
                 ],
                 'receivables' => [
-                    'description' => 'Outstanding invoices',
+                    'description' => __('pdf.reports.balance_sheet.desc_receivables'),
                     'amount_cents' => (int) $receivables,
                 ],
                 'fixed_assets' => [
-                    'description' => 'Asset register book value',
+                    'description' => __('pdf.reports.balance_sheet.desc_fixed'),
                     'amount_cents' => (int) $fixedAssets,
                 ],
                 'total' => $totalAssets,
             ],
             'liabilities' => [
                 'payables' => [
-                    'description' => 'Supplier balances owed',
+                    'description' => __('pdf.reports.balance_sheet.desc_payables'),
                     'amount_cents' => $payables,
                 ],
                 'total' => $totalLiab,
@@ -667,8 +666,10 @@ class ReportController extends Controller
             ->sum('amount_cents');
 
         // Operating outflows: approved expenses
+        // Bills posted on credit are counted when the supplier is paid, not when they are booked.
         $expensePayments = Expense::allSchools()
             ->where('status', 'approved')
+            ->where('payment_mode', '!=', 'credit')
             ->whereBetween('expense_date', [$from->toDateString(), $to->toDateString()])
             ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
             ->sum('amount_cents');
@@ -682,6 +683,7 @@ class ReportController extends Controller
 
         // Supplier payments
         $supplierPayments = SupplierPayment::allSchools()
+            ->where('status', SupplierPayment::APPROVED)
             ->whereBetween('payment_date', [$from->toDateString(), $to->toDateString()])
             ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
             ->sum('amount_cents');
@@ -1163,15 +1165,15 @@ class ReportController extends Controller
                 $school = $this->resolveSchool($request);
                 $data = compact('report', 'school');
                 if ($forCsv) {
-                    $csvHeaders = ['Line Item', 'Amount (cents)'];
-                    $csvRows[] = ['Fee Collections', $report['revenue']['fee_collections']];
-                    $csvRows[] = ['Total Revenue', $report['revenue']['total']];
+                    $csvHeaders = ['Line Item', 'Amount (TZS)'];
+                    $csvRows[] = ['Fee Collections', round($report['revenue']['fee_collections'] / 100)];
+                    $csvRows[] = ['Total Revenue', round($report['revenue']['total'] / 100)];
                     foreach ($report['expenses']['by_category'] as $cat) {
                         $csvRows[] = ['Expense: '.$cat['category'], $cat['amount_cents']];
                     }
-                    $csvRows[] = ['Payroll', $report['expenses']['payroll']];
-                    $csvRows[] = ['Total Expenses', $report['expenses']['total']];
-                    $csvRows[] = ['Net Income', $report['net_income_cents']];
+                    $csvRows[] = ['Payroll', round($report['expenses']['payroll'] / 100)];
+                    $csvRows[] = ['Total Expenses', round($report['expenses']['total'] / 100)];
+                    $csvRows[] = ['Net Income', round($report['net_income_cents'] / 100)];
                 }
                 break;
 
@@ -1181,15 +1183,15 @@ class ReportController extends Controller
                 $school = $this->resolveSchool($request);
                 $data = compact('report', 'school');
                 if ($forCsv) {
-                    $csvHeaders = ['Section', 'Line Item', 'Amount (cents)'];
-                    $csvRows[] = ['Assets', 'Cash & Bank', $report['assets']['cash_and_bank']['amount_cents']];
-                    $csvRows[] = ['Assets', 'Receivables', $report['assets']['receivables']['amount_cents']];
-                    $csvRows[] = ['Assets', 'Fixed Assets', $report['assets']['fixed_assets']['amount_cents']];
-                    $csvRows[] = ['Assets', 'Total', $report['assets']['total']];
-                    $csvRows[] = ['Liabilities', 'Payables', $report['liabilities']['payables']['amount_cents']];
-                    $csvRows[] = ['Liabilities', 'Total', $report['liabilities']['total']];
-                    $csvRows[] = ['Equity', 'Retained', $report['equity']['retained']];
-                    $csvRows[] = ['Equity', 'Total', $report['equity']['total']];
+                    $csvHeaders = ['Section', 'Line Item', 'Amount (TZS)'];
+                    $csvRows[] = ['Assets', 'Cash & Bank', round($report['assets']['cash_and_bank']['amount_cents'] / 100)];
+                    $csvRows[] = ['Assets', 'Receivables', round($report['assets']['receivables']['amount_cents'] / 100)];
+                    $csvRows[] = ['Assets', 'Fixed Assets', round($report['assets']['fixed_assets']['amount_cents'] / 100)];
+                    $csvRows[] = ['Assets', 'Total', round($report['assets']['total'] / 100)];
+                    $csvRows[] = ['Liabilities', 'Payables', round($report['liabilities']['payables']['amount_cents'] / 100)];
+                    $csvRows[] = ['Liabilities', 'Total', round($report['liabilities']['total'] / 100)];
+                    $csvRows[] = ['Equity', 'Retained', round($report['equity']['retained'] / 100)];
+                    $csvRows[] = ['Equity', 'Total', round($report['equity']['total'] / 100)];
                 }
                 break;
 
@@ -1199,15 +1201,15 @@ class ReportController extends Controller
                 $school = $this->resolveSchool($request);
                 $data = compact('report', 'school');
                 if ($forCsv) {
-                    $csvHeaders = ['Section', 'Line Item', 'Amount (cents)'];
-                    $csvRows[] = ['Operating', 'Fee Collections', $report['operating']['fee_collections']];
-                    $csvRows[] = ['Operating', 'Expense Payments', $report['operating']['expense_payments']];
-                    $csvRows[] = ['Operating', 'Payroll Payments', $report['operating']['payroll_payments']];
-                    $csvRows[] = ['Operating', 'Supplier Payments', $report['operating']['supplier_payments']];
-                    $csvRows[] = ['Operating', 'Net', $report['operating']['net']];
-                    $csvRows[] = ['Investing', 'Asset Purchases', $report['investing']['asset_purchases']];
-                    $csvRows[] = ['Investing', 'Net', $report['investing']['net']];
-                    $csvRows[] = ['Total', 'Net Change', $report['net_change_cents']];
+                    $csvHeaders = ['Section', 'Line Item', 'Amount (TZS)'];
+                    $csvRows[] = ['Operating', 'Fee Collections', round($report['operating']['fee_collections'] / 100)];
+                    $csvRows[] = ['Operating', 'Expense Payments', round($report['operating']['expense_payments'] / 100)];
+                    $csvRows[] = ['Operating', 'Payroll Payments', round($report['operating']['payroll_payments'] / 100)];
+                    $csvRows[] = ['Operating', 'Supplier Payments', round($report['operating']['supplier_payments'] / 100)];
+                    $csvRows[] = ['Operating', 'Net', round($report['operating']['net'] / 100)];
+                    $csvRows[] = ['Investing', 'Asset Purchases', round($report['investing']['asset_purchases'] / 100)];
+                    $csvRows[] = ['Investing', 'Net', round($report['investing']['net'] / 100)];
+                    $csvRows[] = ['Total', 'Net Change', round($report['net_change_cents'] / 100)];
                 }
                 break;
 
@@ -1216,15 +1218,15 @@ class ReportController extends Controller
                 $view = 'student_statement';
                 $data = ['report' => $report];
                 if ($forCsv) {
-                    $csvHeaders = ['Invoice No.', 'Due Date', 'Term', 'Gross (cents)', 'Paid (cents)', 'Balance (cents)', 'Status'];
+                    $csvHeaders = ['Invoice No.', 'Due Date', 'Term', 'Gross (TZS)', 'Paid (TZS)', 'Balance (TZS)', 'Status'];
                     foreach ($report['invoices'] as $inv) {
                         $csvRows[] = [
                             $inv['invoice_number'],
                             $inv['due_date'],
                             $inv['term'],
-                            $inv['gross_cents'],
-                            $inv['paid_cents'],
-                            $inv['balance_cents'],
+                            round($inv['gross_cents'] / 100),
+                            round($inv['paid_cents'] / 100),
+                            round($inv['balance_cents'] / 100),
                             $inv['status'],
                         ];
                     }

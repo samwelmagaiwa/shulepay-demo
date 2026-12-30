@@ -10,11 +10,7 @@ enum InvoiceStatus: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Paid => 'Amelipa',
-            self::Partial => 'Amelipa kiasi',
-            self::Unpaid => 'Hajalipa',
-        };
+        return __('enums.invoice_status.'.$this->value);
     }
 
     public function color(): string

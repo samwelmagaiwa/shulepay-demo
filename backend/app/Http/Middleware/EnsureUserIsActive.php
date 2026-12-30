@@ -16,7 +16,7 @@ class EnsureUserIsActive
             $user->tokens()->delete();
 
             return response()->json([
-                'message' => 'Your account has been deactivated. Please contact an administrator.',
+                'message' => __('messages.your_account_has_been_deactivated_please_contact'),
                 'code' => 'ACCOUNT_DEACTIVATED',
             ], 403);
         }

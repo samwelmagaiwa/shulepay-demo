@@ -8,15 +8,41 @@ use App\Traits\BelongsToSchool;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Cache;
 
 class Invoice extends Model
 {
     use BelongsToSchool;
 
+    protected static function booted(): void
+    {
+        $bust = function (self $invoice): void {
+            $schoolId = app()->bound('tenancy.school')
+                ? app('tenancy.school')->id
+                : ($invoice->school_id ?: 'all');
+            Cache::forget('dashboard_stats_'.$schoolId.'_'.now()->format('Ymd'));
+        };
+
+        static::saved($bust);
+        static::deleted($bust);
+        // No static::restored($bust) here: Invoice does not use SoftDeletes, so that
+        // event registrar does not exist on it and calling it throws a BadMethodCallException
+        // on every single invoice save or delete, everywhere in the app.
+    }
+
     protected $fillable = [
-        'student_id', 'school_id', 'term_id', 'academic_year_id',
-        'invoice_number', 'total_amount_cents', 'discount_cents', 'arrears_cents',
-        'status', 'due_date', 'generated_at', 'generated_by',
+        'student_id',
+        'school_id',
+        'term_id',
+        'academic_year_id',
+        'invoice_number',
+        'total_amount_cents',
+        'discount_cents',
+        'arrears_cents',
+        'status',
+        'due_date',
+        'generated_at',
+        'generated_by',
     ];
 
     protected $casts = [
@@ -25,8 +51,21 @@ class Invoice extends Model
         'arrears_cents' => MoneyCast::class,
         'due_date' => 'date',
         'generated_at' => 'datetime',
-        'status' => InvoiceStatus::class,
     ];
+
+    public function getStatusAttribute($value): InvoiceStatus|string|null
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        return InvoiceStatus::tryFrom($value) ?? $value;
+    }
+
+    public function setStatusAttribute($value): void
+    {
+        $this->attributes['status'] = $value instanceof InvoiceStatus ? $value->value : $value;
+    }
 
     public function student(): BelongsTo
     {
@@ -71,8 +110,8 @@ class Invoice extends Model
     public function balanceDueCents(): int
     {
         $total = $this->total_amount_cents->cents()
-               + $this->arrears_cents->cents()
-               - $this->discount_cents->cents();
+            + $this->arrears_cents->cents()
+            - $this->discount_cents->cents();
 
         return max(0, $total - $this->paidCents());
     }
@@ -90,8 +129,8 @@ class Invoice extends Model
     {
         $balance = $this->balanceDueCents();
         $total = $this->total_amount_cents->cents()
-                 + $this->arrears_cents->cents()
-                 - $this->discount_cents->cents();
+            + $this->arrears_cents->cents()
+            - $this->discount_cents->cents();
         if ($balance <= 0) {
             return InvoiceStatus::Paid;
         }

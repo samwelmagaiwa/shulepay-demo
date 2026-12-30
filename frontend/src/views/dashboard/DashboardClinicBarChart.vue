@@ -1065,7 +1065,7 @@ const exportPendingToExcel = async () => {
     showToast(`✅ Exported: ${fileName}`, 'success')
   } catch (err) {
     console.error('[Export] Error:', err)
-    showToast('Export failed. Please try again.', 'error')
+    showToast(t('ui.dashboardClinicBarChart.exportFailedPleaseTryAgain'), 'error')
   } finally {
     exportState.value.loading = false
   }
@@ -1076,7 +1076,7 @@ const exportPendingToExcel = async () => {
   <div class="card border-0 shadow-sm overflow-hidden histogram-container">
     <!-- Card Header -->
     <div
-      class="card-header bg-white border-0 py-0 d-flex justify-content-between align-items-center position-relative"
+      class="card-header bg-body border-0 py-0 d-flex justify-content-between align-items-center position-relative"
       style="height: 54px"
     >
       <h5 class="mb-0 fw-bold text-primary" style="font-size: 18px">
@@ -1092,7 +1092,7 @@ const exportPendingToExcel = async () => {
           </div>
           <div class="d-flex align-items-center gap-2 ps-2 border-start border-slate-200">
              <span class="fw-black" style="color: #16a34a; font-size: 16px">↑</span>
-             <small class="fw-bold" style="color: #16a34a; font-size: 10px; letter-spacing: 0.5px">YALIYOLIPWA</small>
+             <small class="fw-bold" style="color: #16a34a; font-size: 10px; letter-spacing: 0.5px">{{ t('dashboard.seriesPaid') }}</small>
              <span class="fw-black ms-1" style="color: #ec4899; font-size: 16px">↓</span>
              <small class="fw-bold" style="color: #ec4899; font-size: 10px; letter-spacing: 0.5px">BADO</small>
           </div>
@@ -1117,7 +1117,7 @@ const exportPendingToExcel = async () => {
           </div>
           <div class="d-flex align-items-center gap-2 ps-2 border-start border-slate-200">
              <span class="fw-black" style="color: #16a34a; font-size: 16px">↑</span>
-             <small class="fw-bold" style="color: #16a34a; font-size: 10px; letter-spacing: 0.5px">YALIYOLIPWA</small>
+             <small class="fw-bold" style="color: #16a34a; font-size: 10px; letter-spacing: 0.5px">{{ t('dashboard.seriesPaid') }}</small>
              <span class="fw-black ms-1" style="color: #dc2626; font-size: 16px">↓</span>
              <small class="fw-bold" style="color: #dc2626; font-size: 10px; letter-spacing: 0.5px">HAWAJAL.</small>
           </div>
@@ -1132,7 +1132,7 @@ const exportPendingToExcel = async () => {
           @click="showAll = !showAll"
           :class="showAll ? 'btn-outline-primary' : 'btn-primary'"
         >
-          <span class="btn-text fw-bold">{{ showAll ? 'Top 10' : 'Full' }}</span>
+          <span class="btn-text fw-bold">{{ showAll ? t('ui.dashboardClinicBarChart.top10') : 'Full' }}</span>
         </button>
 
         <!-- ── Export Button ── -->
@@ -1151,7 +1151,7 @@ const exportPendingToExcel = async () => {
             <polyline points="7 10 12 15 17 10"/>
             <line x1="12" y1="15" x2="12" y2="3"/>
           </svg>
-          <span class="export-btn-label">{{ exportState.loading ? 'Exporting…' : 'Export' }}</span>
+          <span class="export-btn-label">{{ exportState.loading ? t('ui.dashboardClinicBarChart.exporting') : 'Export' }}</span>
           <span class="export-btn-sub" :class="isToday ? 'sub--yellow' : 'sub--red'">{{ isToday ? 'BADO' : 'HAWAJAL.' }}</span>
         </button>
       </div>
@@ -1217,7 +1217,7 @@ const exportPendingToExcel = async () => {
                 </p>
               </div>
             </div>
-            <button class="pmodal-close-btn" @click="closePendingModal" title="Close">
+            <button class="pmodal-close-btn" @click="closePendingModal" :title="t('common.close')">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
                 <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
               </svg>
@@ -1320,7 +1320,7 @@ const exportPendingToExcel = async () => {
             <span class="pmodal-footer-info">
               Showing {{ filteredPatients.length }} of {{ pendingModal.patients.length }} records
             </span>
-            <button class="pmodal-close-secondary" @click="closePendingModal">Close</button>
+            <button class="pmodal-close-secondary" @click="closePendingModal">{{ t('common.close') }}</button>
           </div>
         </div>
       </div>

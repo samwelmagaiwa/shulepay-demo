@@ -7,6 +7,7 @@ use App\Models\SmsLog;
 use App\Models\User;
 use App\Services\Sms\SmsService;
 use App\Services\Sms\SmsTemplates;
+use App\Support\Tenant;
 use Illuminate\Support\Facades\Log;
 
 class LowStockAlertService
@@ -23,7 +24,9 @@ class LowStockAlertService
             return;
         }
 
-        $school = $item->school()->first();
+        // In tenant mode inventory_items has no school_id column, so the relation
+        // resolves to nothing — the tenant's own (and only) school is used instead.
+        $school = Tenant::active() ? Tenant::school() : $item->school()->first();
         if (! $school) {
             return;
         }
@@ -37,8 +40,9 @@ class LowStockAlertService
         );
 
         // Collect all staff with alert roles for this school + superadmins across all schools
-        $schoolStaff = User::where('school_id', $school->id)
-            ->whereHas('roles', fn ($q) => $q->whereIn('name', ['accountant', 'owner']))
+        $schoolStaff = User::query()
+            ->when(! Tenant::active(), fn ($q) => $q->where('school_id', $school->id))
+            ->whereHas('roles', fn ($q) => $q->whereIn('name', ['accountant', 'admin']))
             ->whereNotNull('phone')
             ->get();
 
@@ -52,14 +56,14 @@ class LowStockAlertService
             try {
                 $ok = $this->sms->send($user->phone, $message);
 
-                SmsLog::create([
+                SmsLog::create(Tenant::stripSchoolId([
                     'school_id' => $school->id,
-                    'sender_id' => auth()->id(),
+                    'sender_id' => Tenant::actorId(),
                     'recipient_phone' => $user->phone,
                     'message' => $message,
                     'status' => $ok ? 'sent' : 'failed',
                     'sent_at' => now(),
-                ]);
+                ]));
             } catch (\Throwable $e) {
                 Log::warning("[LowStockAlert] SMS failed to {$user->phone}: ".$e->getMessage());
             }

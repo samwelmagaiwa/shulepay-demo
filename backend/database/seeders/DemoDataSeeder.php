@@ -27,7 +27,7 @@ class DemoDataSeeder extends Seeder
         $msingi = $schools->first();
         $sekondari = $schools->count() > 1 ? $schools->get(1) : null;
 
-        // ── Admin accounts ─────────────────────────────────────────────────────
+        // â”€â”€ Admin accounts â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         $msingiId = $msingi?->id ?? School::first()?->id;
 
         $superadmin = User::firstOrCreate(
@@ -48,7 +48,7 @@ class DemoDataSeeder extends Seeder
                 'school_id' => $msingiId,
             ]
         );
-        $owner->syncRoles(['owner']);
+        $owner->syncRoles(['admin']);
 
         $accountant = User::firstOrCreate(
             ['email' => 'accountant@gmail.com'],
@@ -60,7 +60,7 @@ class DemoDataSeeder extends Seeder
         );
         $accountant->syncRoles(['accountant']);
 
-        // ── Fee structures ─────────────────────────────────────────────────────
+        // â”€â”€ Fee structures â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         if ($msingi) {
             $this->seedFeeStructures($msingi, $accountant);
             $this->seedAssets($msingi, $accountant);
@@ -160,7 +160,7 @@ class DemoDataSeeder extends Seeder
                     'term_id' => $term1->id,
                 ],
                 [
-                    'name' => "Ada — {$class->name}, Muhula 1, {$year->name}",
+                    'name' => "Ada â€” {$class->name}, Muhula 1, {$year->name}",
                     'is_active' => true,
                 ]
             );

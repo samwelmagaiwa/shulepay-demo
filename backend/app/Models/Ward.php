@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Ward extends Model
 {
+    protected $connection = 'mysql'; // central DB — Tanzania locations
+
     use HasFactory;
 
     protected $fillable = ['lga_id', 'name'];

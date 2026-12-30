@@ -1,45 +1,45 @@
 <template>
-  <div class="wl-shell" @click="onShellClick">
+  <CContainer fluid>
+    <!-- Sticky wrapper: topbar + filter panel + toolbar all stay pinned -->
+    <div class="sg-sticky-header">
 
-    <!-- ── Top bar ── -->
-    <div class="wl-topbar">
-      <div class="wl-topbar-left">
-        <span class="wl-showing">
-          {{ t('common.showing', { from: showingFrom, to: showingTo, total: meta.total }) }}
+    <!-- Top info bar -->
+    <div class="sg-topbar">
+      <div class="sg-topbar-left">
+        <span class="sg-count">
+          {{ t('common.showing', { from: meta.total === 0 ? 0 : (meta.current_page - 1) * meta.per_page + 1, to: Math.min(meta.current_page * meta.per_page, meta.total), total: meta.total }) }}
         </span>
-        <select v-model="perPage" class="wl-select wl-select--sm" @change="onPerPageChange">
+        <select v-model="perPage" @change="onPerPageChange" class="sg-perpage">
           <option value="10">10</option>
           <option value="20">20</option>
           <option value="50">50</option>
           <option value="100">100</option>
         </select>
-        <span class="wl-perpage-label">{{ t('common.perPage') }}</span>
-        <button class="wl-btn-filter" :class="{ 'wl-btn-filter--active': filtersVisible }" @click.stop="filtersVisible = !filtersVisible" :title="t('common.filter')">
-          &#9776; {{ t('common.filter') }}
+        <span class="sg-count">{{ t('common.perPage') }}</span>
+        <button class="sg-filter-btn" :class="{ active: showFilters || hasActiveFilters }" @click="showFilters = !showFilters">
+          {{ t('ui.adaMadeni.filter') }}<span v-if="hasActiveFilters" class="sg-filter-dot"></span>
         </button>
       </div>
-      <div class="wl-topbar-right">
-        <button class="wl-btn-add" @click="showAddModal = true">+ {{ t('students.add') }}</button>
-        <div class="wl-pagination-top">
-          <button :disabled="meta.current_page <= 1" @click="page = meta.current_page - 1; fetchData()">{{ t('common.prev') }}</button>
-          <button
-            v-for="p in visiblePages" :key="p"
-            :class="{ 'wl-page--active': p === meta.current_page }"
-            @click="page = p; fetchData()"
-          >{{ p }}</button>
-          <button :disabled="meta.current_page >= meta.last_page" @click="page = meta.current_page + 1; fetchData()">{{ t('common.next') }}</button>
+      <div class="sg-topbar-right">
+        <CButton color="primary" size="sm" @click="showAddModal = true" class="sg-addbtn">
+          <CIcon icon="cilPlus" class="me-1" /> {{ t('students.add') }}
+        </CButton>
+        <div v-if="meta.last_page > 1" class="sg-pager">
+          <button class="sg-page-btn" :disabled="meta.current_page <= 1" @click="page = meta.current_page - 1; fetchData()">{{ t('common.prev') }}</button>
+          <button v-for="p in visiblePages" :key="p" class="sg-page-btn" :class="{ active: p === meta.current_page }" @click="page = p; fetchData()">{{ p }}</button>
+          <button class="sg-page-btn" :disabled="meta.current_page >= meta.last_page" @click="page = meta.current_page + 1; fetchData()">{{ t('common.next') }}</button>
         </div>
       </div>
     </div>
 
-    <!-- ── Collapsible filters ── -->
-    <div v-if="filtersVisible" class="wl-filters-panel" @click.stop>
-      <input v-model="filters.search" class="wl-input" :placeholder="t('students.searchPlaceholder')" @input="debouncedFetch" />
-      <select v-model="filters.school_id" class="wl-select" @change="page = 1; fetchData()">
+    <!-- Collapsible filter panel -->
+    <div v-if="showFilters" class="sg-filters">
+      <CFormInput v-model="filters.search" :placeholder="t('students.searchPlaceholder')" @input="debouncedFetch" class="sg-filter-input" />
+      <CFormSelect v-model="filters.school_id" @update:modelValue="page = 1; fetchData()" class="sg-filter-select">
         <option value="">{{ t('common.allSchools') }}</option>
         <option v-for="s in schools" :key="s.id" :value="s.id">{{ s.name }}</option>
-      </select>
-      <select v-model="filters.status" class="wl-select" @change="page = 1; fetchData()">
+      </CFormSelect>
+      <CFormSelect v-model="filters.status" @update:modelValue="page = 1; fetchData()" class="sg-filter-select">
         <option value="">{{ t('common.allStatuses') }}</option>
         <option value="active">{{ t('students.statuses.active') }}</option>
         <option value="sponsored">{{ t('students.statuses.sponsored') }}</option>
@@ -48,214 +48,207 @@
         <option value="transferred">{{ t('students.statuses.transferred') }}</option>
         <option value="graduated">{{ t('students.statuses.graduated') }}</option>
         <option value="dropped">{{ t('students.statuses.dropped') }}</option>
-      </select>
-      <select v-model="filters.has_debt" class="wl-select" @change="page = 1; fetchData()">
-        <option value="">{{ t('students.allPaymentStatus') }}</option>
-        <option value="1">{{ t('students.hasDebt') }}</option>
-        <option value="partial">{{ t('students.partialPaid') }}</option>
-        <option value="0">{{ t('students.noDebt') }}</option>
-      </select>
-      <button class="wl-btn-reset" @click="resetFilters">{{ t('common.reset') }}</button>
+      </CFormSelect>
+      <CFormSelect v-model="filters.sponsorship_type" @update:modelValue="page = 1; fetchData()" class="sg-filter-select">
+        <option value="">🎗️ {{ t('students.allSponsorshipTypes') }}</option>
+        <option value="none">{{ t('students.notSponsored') }}</option>
+        <option value="half">{{ t('students.halfSponsored') }}</option>
+        <option value="full_paid">{{ t('students.fullySponsoredPaid') }}</option>
+        <option value="full">{{ t('students.fullySponsoredFree') }}</option>
+      </CFormSelect>
+      <CFormSelect v-model="filters.has_debt" @update:modelValue="page = 1; fetchData()" class="sg-filter-select">
+        <option value="">💰 {{ t('students.allPaymentStatus') }}</option>
+        <option value="1">🔴 {{ t('students.hasDebt') }}</option>
+        <option value="partial">🟡 {{ t('students.partialPaid') }}</option>
+        <option value="0">✅ {{ t('students.noDebt') }}</option>
+      </CFormSelect>
+      <CButton color="secondary" variant="outline" @click="resetFilters" class="sg-filter-reset">{{ t('common.reset') }}</CButton>
     </div>
 
-    <!-- ── Action bar ── -->
-    <div class="wl-actionbar">
-      <button class="wl-act" :disabled="!selectedStudent" @click="selectedStudent && openDetail(selectedStudent)">
-        <span class="wl-act-icon">&#9679;</span> {{ t('common.view') }}
-      </button>
-      <button class="wl-act" :disabled="!selectedStudent" @click="selectedStudent && openEdit(selectedStudent)">
-        <span class="wl-act-icon">&#9998;</span> {{ t('common.edit') }}
-      </button>
-      <button class="wl-act" :disabled="!selectedStudent" @click="selectedStudent && goRecordPromise(selectedStudent)">
-        <span class="wl-act-icon">&#9679;</span> {{ t('students.summary.recordPromise') }}
-      </button>
-      <button class="wl-act wl-act--danger" :disabled="!selectedStudent" @click="selectedStudent && confirmDelete(selectedStudent)">
-        <span class="wl-act-icon">&#9635;</span> {{ t('common.delete') }}
-      </button>
-      <span class="wl-hint">{{ t('students.dblClickHint', 'Double-click a row to open · right-click for actions') }}</span>
+    <!-- Sticky action toolbar -->
+    <div class="sg-toolbar" ref="toolbarEl">
+      <div class="sg-toolbar-actions">
+        <button class="sg-tb-btn sg-tb-view"    :disabled="!selectedStudent2" @click="selectedStudent2 && openDetail(selectedStudent2)">● {{ t('common.view') }}</button>
+        <button class="sg-tb-btn sg-tb-edit"    :disabled="!selectedStudent2" @click="selectedStudent2 && openEdit(selectedStudent2)">✏️ {{ t('common.edit') }}</button>
+        <button class="sg-tb-btn sg-tb-promise" :disabled="!selectedStudent2" @click="selectedStudent2 && router.push({ name: 'MwanafunziDetail', params: { id: selectedStudent2.id }, query: { tab: 'ahadi' } })">🤝 {{ t('students.summary.recordPromise') }}</button>
+        <button class="sg-tb-btn sg-tb-delete"  :disabled="!selectedStudent2" @click="selectedStudent2 && confirmDelete(selectedStudent2)">🗑️ {{ t('common.delete') }}</button>
+      </div>
+      <span class="sg-toolbar-hint">{{ t('ui.wanafunziList.doubleClickARowTo') }}</span>
     </div>
 
-    <!-- ── Grid table ── -->
-    <div class="wl-table-wrap">
-      <div v-if="studentsStore.loading" class="wl-loading">
+    </div><!-- /sg-sticky-header -->
+
+    <!-- Table -->
+    <div class="student-grid-wrap">
+      <div v-if="studentsStore.loading" class="text-center py-5">
         <CSpinner color="primary" />
       </div>
-
-      <table v-else class="wl-table">
-        <colgroup>
-          <col style="width:180px"><!-- Full Name -->
-          <col style="width:150px"><!-- Admission -->
-          <col style="width:100px"><!-- DOB -->
-          <col style="width:110px"><!-- Class -->
-          <col style="width:160px"><!-- School -->
-          <col style="width:65px"> <!-- Gender -->
-          <col style="width:130px"><!-- Sponsorship -->
-          <col style="width:110px"><!-- Admitted -->
-          <col style="width:110px"><!-- Outstanding -->
-          <col style="width:85px"> <!-- Status -->
-        </colgroup>
-        <thead>
-          <tr>
-            <th @click="toggleSort('full_name')">
-              {{ t('students.fullName') }}<span class="wl-sort">{{ sortIcon('full_name') }}</span>
-            </th>
-            <th @click="toggleSort('admission_number')">
-              {{ t('students.admission') }}<span class="wl-sort">{{ sortIcon('admission_number') }}</span>
-            </th>
-            <th @click="toggleSort('date_of_birth')">
-              {{ t('students.dob', 'DOB') }}<span class="wl-sort">{{ sortIcon('date_of_birth') }}</span>
-            </th>
-            <th @click="toggleSort('school_class')">
-              {{ t('common.class') }}<span class="wl-sort">{{ sortIcon('school_class') }}</span>
-            </th>
-            <th @click="toggleSort('school')">
-              {{ t('common.school', 'School') }}<span class="wl-sort">{{ sortIcon('school') }}</span>
-            </th>
-            <th @click="toggleSort('gender')">
-              {{ t('students.gender') }}<span class="wl-sort">{{ sortIcon('gender') }}</span>
-            </th>
-            <th @click="toggleSort('sponsorship_type')">
-              {{ t('students.sponsorship', 'Sponsorship') }}<span class="wl-sort">{{ sortIcon('sponsorship_type') }}</span>
-            </th>
-            <th @click="toggleSort('admitted_at')">
-              {{ t('students.admitted', 'Admitted') }}<span class="wl-sort">{{ sortIcon('admitted_at') }}</span>
-            </th>
-            <th @click="toggleSort('outstanding_balance_cents')">
-              {{ t('students.outstanding', 'Outstanding') }}<span class="wl-sort">{{ sortIcon('outstanding_balance_cents') }}</span>
-            </th>
-            <th>{{ t('common.status') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="s in sortedStudents"
+      <template v-else>
+        <div class="student-grid">
+          <!-- Header -->
+          <div class="sg-head">
+            <div class="sg-cell sg-sort" @click="toggleSort('full_name')">
+              {{ t('students.fullName') }}
+              <span class="sg-arrow">{{ sortKey==='full_name' ? (sortDir==='asc' ? '▲' : '▼') : '⇅' }}</span>
+            </div>
+            <div class="sg-cell sg-sort" @click="toggleSort('admission_number')">
+              {{ t('students.admission') }}
+              <span class="sg-arrow">{{ sortKey==='admission_number' ? (sortDir==='asc' ? '▲' : '▼') : '⇅' }}</span>
+            </div>
+            <div class="sg-cell sg-sort" @click="toggleSort('date_of_birth')">
+              {{ t('students.dob') }}
+              <span class="sg-arrow">{{ sortKey==='date_of_birth' ? (sortDir==='asc' ? '▲' : '▼') : '⇅' }}</span>
+            </div>
+            <div class="sg-cell sg-sort" @click="toggleSort('school_class')">
+              {{ t('common.class') }}
+              <span class="sg-arrow">{{ sortKey==='school_class' ? (sortDir==='asc' ? '▲' : '▼') : '⇅' }}</span>
+            </div>
+            <div class="sg-cell">{{ t('common.school') || 'School' }}</div>
+            <div class="sg-cell">{{ t('students.gender') }}</div>
+            <div class="sg-cell">{{ t('students.sponsorshipLevel') }}</div>
+            <div class="sg-cell sg-sort" @click="toggleSort('admitted_at')">
+              {{ t('ui.wanafunziList.admitted') }}
+              <span class="sg-arrow">{{ sortKey==='admitted_at' ? (sortDir==='asc' ? '▲' : '▼') : '⇅' }}</span>
+            </div>
+            <div class="sg-cell sg-sort" @click="toggleSort('outstanding_balance_cents')">
+              {{ t('students.debt') }}
+              <span class="sg-arrow">{{ sortKey==='outstanding_balance_cents' ? (sortDir==='asc' ? '▲' : '▼') : '⇅' }}</span>
+            </div>
+            <div class="sg-cell">{{ t('common.status') }}</div>
+          </div>
+          <!-- Rows -->
+          <div
+            v-for="(s, idx) in sortedStudents"
             :key="s.id"
-            :class="{ 'wl-row--selected': selectedStudent?.id === s.id }"
+            class="sg-row"
+            :class="{ 'sg-row--selected': selectedRowId === s.id, 'sg-row--alt': idx % 2 === 1 }"
             @click="selectRow(s)"
             @dblclick="openDetail(s)"
-            @contextmenu.prevent="openContextMenu($event, s)"
+            @contextmenu.prevent="toggleMenu(s.id, $event)"
           >
-            <td class="wl-cell--name">{{ s.full_name }}</td>
-            <td class="wl-cell--mono">{{ s.admission_number || '—' }}</td>
-            <td>{{ formatDateLong(s.date_of_birth) }}</td>
-            <td>{{ s.school_class?.name || '—' }}</td>
-            <td class="wl-cell--school">{{ s.school?.name || '—' }}</td>
-            <td>{{ genderLabel(s.gender) }}</td>
-            <td>{{ sponsorshipLabel(s.sponsorship_type) }}</td>
-            <td>{{ formatDateShort(s.admitted_at) }}</td>
-            <td>
-              <span v-if="!s.outstanding_balance_cents || s.outstanding_balance_cents <= 0" class="wl-paid">{{ t('students.paidUp') }}</span>
-              <span v-else class="wl-debt">{{ formatMoney(s.outstanding_balance_cents) }}</span>
-            </td>
-            <td><span :class="['wl-badge', 'wl-badge--' + (s.status || 'active')]">{{ statusLabel(s.status) }}</span></td>
-          </tr>
-          <!-- filler rows to fill remaining space -->
-          <tr v-for="n in fillerRows" :key="'filler-' + n" class="wl-row--filler" aria-hidden="true">
-            <td colspan="10"></td>
-          </tr>
-          <tr v-if="!studentsStore.loading && studentsStore.students.length === 0">
-            <td colspan="10" class="wl-empty">{{ t('students.noStudents') }}</td>
-          </tr>
-        </tbody>
-      </table>
+            <div class="sg-cell sg-name">{{ s.full_name }}</div>
+            <div class="sg-cell sg-mono">{{ s.admission_number }}</div>
+            <div class="sg-cell">{{ fmtDate(s.date_of_birth) }}</div>
+            <div class="sg-cell">{{ s.school_class?.name || '—' }}</div>
+            <div class="sg-cell">{{ s.school?.name || '—' }}</div>
+            <div class="sg-cell">
+              {{ s.gender === 'male' || s.gender === 'me' ? t('students.male') : s.gender === 'female' || s.gender === 'ke' ? t('students.female') : '—' }}
+            </div>
+            <div class="sg-cell">{{ fmtSponsorship(s.sponsorship_type) }}</div>
+            <div class="sg-cell">{{ fmtDate(s.admitted_at) }}</div>
+            <div class="sg-cell">
+              <span v-if="!s.outstanding_balance_cents || s.outstanding_balance_cents <= 0" class="sg-paid">{{ t('ui.wanafunziList.paidUp') }}</span>
+              <span v-else class="sg-debt">{{ formatMoney(s.outstanding_balance_cents) }}</span>
+            </div>
+            <div class="sg-cell"><StatusBadge :status="s.status" /></div>
+          </div>
+          <div v-if="sortedStudents.length === 0" class="sg-empty">
+            {{ t('students.noStudents') }}
+          </div>
+        </div>
+      </template>
     </div>
 
-    <!-- pagination is in top bar -->
-
-  </div><!-- /wl-shell -->
-
-  <!-- Context menu -->
-  <div
-    v-if="contextMenu.visible"
-    class="wl-ctx"
-    :style="{ top: contextMenu.y + 'px', left: contextMenu.x + 'px' }"
-    @click.stop
-  >
-    <button @click="openDetail(contextMenu.student); contextMenu.visible = false">👁 {{ t('common.view') }}</button>
-    <button @click="openEdit(contextMenu.student); contextMenu.visible = false">✏️ {{ t('common.edit') }}</button>
-    <button @click="goRecordPromise(contextMenu.student); contextMenu.visible = false">🤝 {{ t('students.summary.recordPromise') }}</button>
-    <button class="wl-ctx--danger" @click="confirmDelete(contextMenu.student); contextMenu.visible = false">🗑️ {{ t('common.delete') }}</button>
-  </div>
-
-  <!-- Student Detail Drawer -->
-  <MwanafunziDrawer v-if="drawerStudent" :student="drawerStudent" @close="drawerStudent = null" />
-
-  <!-- Invoices left behind by the student just deleted. -->
-  <OrphanedInvoicesModal v-model:visible="showOrphanModal" />
-
-  <!-- Delete Confirm -->
-  <CModal :visible="showDeleteModal" @close="showDeleteModal = false" size="lg" class="modal-fullscreen-sm-down">
-    <CModalHeader><CModalTitle>{{ t('students.deleteTitle') }}</CModalTitle></CModalHeader>
-    <CModalBody>
-      <p class="mb-2">{{ t('students.confirmDeleteMsg', { name: deleteTarget?.full_name }) }}</p>
-
-      <div v-if="previewLoading" class="text-center py-3">
-        <CSpinner size="sm" />
+    <!-- Right-click context menu (teleported) -->
+    <Teleport to="body">
+      <div v-if="activeRow && menuPos" class="sg-dropdown"
+           :style="{ top: menuPos.top + 'px', left: menuPos.left + 'px' }"
+           @click.stop>
+        <button class="sg-dd-item" @click="openDetail(menuStudent); activeRow = null">👁️ {{ t('common.view') }}</button>
+        <button class="sg-dd-item" @click="openEdit(menuStudent); activeRow = null">✏️ {{ t('common.edit') }}</button>
+        <button class="sg-dd-item" @click="router.push({ name: 'MwanafunziDetail', params: { id: menuStudent.id }, query: { tab: 'ahadi' } }); activeRow = null">🤝 {{ t('students.summary.recordPromise') }}</button>
+        <button class="sg-dd-item sg-dd-item--danger" @click="confirmDelete(menuStudent); activeRow = null">🗑️ {{ t('common.delete') }}</button>
       </div>
+    </Teleport>
 
-      <template v-else-if="preview && preview.invoice_count">
-        <CTable small responsive class="mb-2" style="font-size:.82rem;">
-          <CTableHead class="table-light">
-            <CTableRow>
-              <CTableHeaderCell>{{ t('students.invoiceNoColumn') }}</CTableHeaderCell>
-              <CTableHeaderCell>{{ t('common.term') }}</CTableHeaderCell>
-              <CTableHeaderCell class="text-end">{{ t('students.billedColumn') }}</CTableHeaderCell>
-              <CTableHeaderCell class="text-end">{{ t('students.paidColumn') }}</CTableHeaderCell>
-            </CTableRow>
-          </CTableHead>
-          <CTableBody>
-            <CTableRow v-for="inv in preview.invoices" :key="inv.id">
-              <CTableDataCell>{{ inv.invoice_number }}</CTableDataCell>
-              <CTableDataCell>{{ inv.term }}</CTableDataCell>
-              <CTableDataCell class="text-end">{{ fmtCents(inv.total_cents) }}</CTableDataCell>
-              <CTableDataCell class="text-end text-success">{{ fmtCents(inv.paid_cents) }}</CTableDataCell>
-            </CTableRow>
-          </CTableBody>
-        </CTable>
 
-        <CAlert :color="preview.total_paid_cents > 0 ? 'warning' : 'info'" class="py-2 mb-0 small">
-          {{ t('students.deleteKeepsInvoices', {
-            invoices: preview.invoice_count,
-            billed: fmtCents(preview.total_billed_cents),
-            payments: preview.payment_count,
-            paid: fmtCents(preview.total_paid_cents),
-          }) }}
+    <!-- Student Detail Drawer -->
+    <MwanafunziDrawer v-if="selectedStudent" :student="selectedStudent" @close="selectedStudent = null" />
+
+    <!-- Invoices left behind by the student just deleted. -->
+    <OrphanedInvoicesModal v-model:visible="showOrphanModal" />
+
+    <!-- Delete Confirm -->
+    <CModal :visible="showDeleteModal" @close="showDeleteModal = false" size="lg" class="modal-fullscreen-sm-down">
+      <CModalHeader><CModalTitle>{{ t('students.deleteTitle') }}</CModalTitle></CModalHeader>
+      <CModalBody>
+        <p class="mb-2">{{ t('students.confirmDeleteMsg', { name: deleteTarget?.full_name }) }}</p>
+
+        <div v-if="previewLoading" class="text-center py-3">
+          <CSpinner size="sm" />
+        </div>
+
+        <!-- What the deletion leaves behind. Invoices are no longer destroyed
+             with the student, so this is a statement of what survives, not a
+             warning that it is about to be lost. -->
+        <template v-else-if="preview && preview.invoice_count">
+          <CTable small responsive class="mb-2" style="font-size:.82rem;">
+            <CTableHead class="table-light">
+              <CTableRow>
+                <CTableHeaderCell>{{ t('students.invoiceNoColumn') }}</CTableHeaderCell>
+                <CTableHeaderCell>{{ t('common.term') }}</CTableHeaderCell>
+                <CTableHeaderCell class="text-end">{{ t('students.billedColumn') }}</CTableHeaderCell>
+                <CTableHeaderCell class="text-end">{{ t('students.paidColumn') }}</CTableHeaderCell>
+              </CTableRow>
+            </CTableHead>
+            <CTableBody>
+              <CTableRow v-for="inv in preview.invoices" :key="inv.id">
+                <CTableDataCell>{{ inv.invoice_number }}</CTableDataCell>
+                <CTableDataCell>{{ inv.term }}</CTableDataCell>
+                <CTableDataCell class="text-end">{{ fmtCents(inv.total_cents) }}</CTableDataCell>
+                <CTableDataCell class="text-end text-success">{{ fmtCents(inv.paid_cents) }}</CTableDataCell>
+              </CTableRow>
+            </CTableBody>
+          </CTable>
+
+          <CAlert :color="preview.total_paid_cents > 0 ? 'warning' : 'info'" class="py-2 mb-0 small">
+            {{ t('students.deleteKeepsInvoices', {
+              invoices: preview.invoice_count,
+              billed: fmtCents(preview.total_billed_cents),
+              payments: preview.payment_count,
+              paid: fmtCents(preview.total_paid_cents),
+            }) }}
+          </CAlert>
+        </template>
+
+        <CAlert v-else-if="preview" color="info" class="py-2 mb-0 small">
+          {{ t('students.deleteNoInvoices') }}
         </CAlert>
-      </template>
+      </CModalBody>
+      <CModalFooter class="gap-2">
+        <CButton color="secondary" @click="showDeleteModal = false" style="min-height:44px;">{{ t('common.cancel') }}</CButton>
+        <CButton color="danger" :disabled="deleting" @click="doDelete" style="min-height:44px;">
+          <CSpinner v-if="deleting" size="sm" class="me-1" />{{ t('common.delete') }}
+        </CButton>
+      </CModalFooter>
+    </CModal>
 
-      <CAlert v-else-if="preview" color="info" class="py-2 mb-0 small">
-        {{ t('students.deleteNoInvoices') }}
-      </CAlert>
-    </CModalBody>
-    <CModalFooter class="gap-2">
-      <CButton color="secondary" @click="showDeleteModal = false" style="min-height:44px;">{{ t('common.cancel') }}</CButton>
-      <CButton color="danger" :disabled="deleting" @click="doDelete" style="min-height:44px;">
-        <CSpinner v-if="deleting" size="sm" class="me-1" />{{ t('common.delete') }}
-      </CButton>
-    </CModalFooter>
-  </CModal>
-
-  <!-- Add / Edit Student Modal -->
-  <AddStudentModal
-    :visible="showAddModal || showEditModal"
-    :mode="showEditModal ? 'edit' : 'create'"
-    :edit-student-id="showEditModal ? editStudent?.id : null"
-    @close="showAddModal = false; showEditModal = false"
-    @saved="onStudentSaved"
-    @registered="onStudentRegistered"
-  />
+    <!-- Add / Edit Student Modal — the full registration wizard doubles as the
+         edit flow when opened with mode="edit" and an editStudentId. -->
+    <AddStudentModal
+      :visible="showAddModal || showEditModal"
+      :mode="showEditModal ? 'edit' : 'create'"
+      :edit-student-id="showEditModal ? editStudent?.id : null"
+      @close="showAddModal = false; showEditModal = false"
+      @saved="onStudentSaved"
+      @refreshed="fetchData"
+      @registered="onStudentRegistered"
+    />
+  </CContainer>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { formatMonth } from '@/i18n'
 import { useRouter } from 'vue-router'
-import { CSpinner } from '@coreui/vue'
+import { CPagination, CPaginationItem } from '@coreui/vue'
 import { useStudentsStore } from '@/stores/students'
 import api from '@/services/api'
 import OrphanedInvoicesModal from '@/components/OrphanedInvoicesModal.vue'
 import { useSchoolsStore }  from '@/stores/schools'
 import { useSchoolStore }   from '@/stores/school'
+import StatusBadge         from '@/components/StatusBadge.vue'
 import MwanafunziDrawer    from '@/components/MwanafunziDrawer.vue'
 import AddStudentModal     from '@/components/AddStudentModal.vue'
 
@@ -266,52 +259,36 @@ const schoolsStore  = useSchoolsStore()
 const schoolStore   = useSchoolStore()
 
 const filters        = ref({ search: '', school_id: '', status: '', sponsorship_type: '', has_debt: '' })
+const showFilters    = ref(false)
+const hasActiveFilters = computed(() =>
+  !!(filters.value.search || filters.value.school_id || filters.value.status || filters.value.sponsorship_type || filters.value.has_debt)
+)
 const selectedStudent  = ref(null)
-const drawerStudent    = ref(null)
+const selectedRowId    = ref(null)
 const showAddModal     = ref(false)
 const showEditModal    = ref(false)
 const editStudent      = ref(null)
+const activeRow        = ref(null)
 const showDeleteModal  = ref(false)
-const deleteTarget     = ref(null)
-const deleting         = ref(false)
-const page            = ref(1)
-const perPage         = ref('20')
-const meta            = ref({ total: 0, last_page: 1, per_page: 20, current_page: 1 })
-const filtersVisible  = ref(false)
-let   debounceTimer   = null
-
-const sortKey = ref('')
-const sortDir = ref('asc')
-
-const contextMenu = ref({ visible: false, x: 0, y: 0, student: null })
-
-const MIN_ROWS = 18
-
-const showingFrom = computed(() => {
-  if (meta.value.total === 0) return 0
-  return (meta.value.current_page - 1) * Number(perPage.value) + 1
-})
-const showingTo = computed(() => {
-  return Math.min(meta.value.current_page * Number(perPage.value), meta.value.total)
-})
-
-const fillerRows = computed(() => {
-  const count = studentsStore.students.length
-  return count < MIN_ROWS ? MIN_ROWS - count : 0
-})
+const sortKey          = ref('full_name')
+const sortDir          = ref('asc')
+const menuPos          = ref(null)
+const menuStudent      = ref(null)
+const selectedStudent2 = ref(null)   // tracks toolbar-selected student
+const toolbarEl        = ref(null)
 
 const sortedStudents = computed(() => {
-  if (!sortKey.value) return studentsStore.students
-  const key = sortKey.value
-  const dir = sortDir.value === 'asc' ? 1 : -1
-  return [...studentsStore.students].sort((a, b) => {
-    let av, bv
-    if (key === 'school_class') { av = a.school_class?.name || ''; bv = b.school_class?.name || '' }
-    else if (key === 'school')  { av = a.school?.name || '';       bv = b.school?.name || '' }
-    else                         { av = a[key] ?? '';               bv = b[key] ?? '' }
-    if (av < bv) return -dir
-    if (av > bv) return dir
-    return 0
+  const list = [...(studentsStore.students || [])]
+  if (!sortKey.value) return list
+  return list.sort((a, b) => {
+    const av = a[sortKey.value] ?? ''
+    const bv = b[sortKey.value] ?? ''
+    if (typeof av === 'number' && typeof bv === 'number') {
+      return sortDir.value === 'asc' ? av - bv : bv - av
+    }
+    return sortDir.value === 'asc'
+      ? String(av).localeCompare(String(bv))
+      : String(bv).localeCompare(String(av))
   })
 })
 
@@ -324,10 +301,47 @@ function toggleSort(key) {
   }
 }
 
-function sortIcon(key) {
-  if (sortKey.value !== key) return ' ↕'
-  return sortDir.value === 'asc' ? ' ↑' : ' ↓'
+function selectRow(student) {
+  selectedRowId.value = student.id
+  selectedStudent2.value = student
 }
+
+function fmtDate(d) {
+  if (!d) return '—'
+  const [y, m, day] = d.split('-')
+  return `${parseInt(day)}-${formatMonth(parseInt(m))}-${y}`
+}
+
+function fmtSponsorship(type) {
+  const map = { none: 'notSponsored', half: 'halfSponsored', full_paid: 'fullySponsoredPaid', full: 'fullySponsoredFree' }
+  return map[type] ? t(`students.${map[type]}`) : type || '—'
+}
+
+function toggleMenu(id, event) {
+  if (activeRow.value === id && !event.type?.includes('context')) {
+    activeRow.value = null; menuPos.value = null; return
+  }
+  menuStudent.value = sortedStudents.value.find(s => s.id === id) || null
+  activeRow.value = id
+  // Position near cursor (right-click) or below element (eye button)
+  const x = event.clientX ?? (event.currentTarget?.getBoundingClientRect().right ?? 0)
+  const y = event.clientY ?? (event.currentTarget?.getBoundingClientRect().bottom ?? 0)
+  menuPos.value = { top: y + 4, left: x - 175 }
+  requestAnimationFrame(() => {
+    const dd = document.querySelector('.sg-dropdown')
+    if (dd) {
+      const h = dd.offsetHeight
+      const vh = window.innerHeight
+      if (y + 4 + h > vh) menuPos.value = { ...menuPos.value, top: y - h - 4 }
+    }
+  })
+}
+const deleteTarget     = ref(null)
+const deleting         = ref(false)
+const page            = ref(1)
+const perPage         = ref('20')
+const meta            = ref({ total: 0, last_page: 1, per_page: 20, current_page: 1 })
+let   debounceTimer   = null
 
 const visiblePages = computed(() => {
   const total = meta.value.last_page
@@ -340,54 +354,15 @@ const visiblePages = computed(() => {
 
 const schools = computed(() => schoolsStore.schools)
 
+// Sync with nav school switcher
 watch(() => schoolStore.activeSchoolId, (id) => {
   filters.value.school_id = id ? String(id) : ''
   page.value = 1
   fetchData()
 })
 
-const MONTH_KEYS = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec']
-
 function formatMoney(cents) {
-  return 'TZS ' + Number(cents / 100).toLocaleString('en', { minimumFractionDigits: 0 })
-}
-
-function formatDateLong(d) {
-  if (!d) return '—'
-  const parts = d.split('-')
-  if (parts.length !== 3) return d
-  const day = parseInt(parts[2], 10)
-  const key = MONTH_KEYS[parseInt(parts[1], 10) - 1]
-  const mon = key ? t('common.months.' + key) : parts[1]
-  const yr  = parts[0]
-  return `${day}-${mon}-${yr}`
-}
-
-function formatDateShort(d) {
-  return formatDateLong(d)
-}
-
-function genderLabel(g) {
-  if (!g) return '—'
-  const v = g.toLowerCase()
-  if (v === 'male' || v === 'me') return t('students.male')
-  if (v === 'female' || v === 'ke') return t('students.female')
-  return g
-}
-
-function sponsorshipLabel(s) {
-  if (!s || s === 'none') return t('students.notSponsored')
-  const map = {
-    full:      () => t('students.sponsorshipFull'),
-    half:      () => t('students.sponsorshipHalf'),
-    full_paid: () => t('students.sponsorshipFullPaid'),
-  }
-  return map[s] ? map[s]() : s
-}
-
-function statusLabel(s) {
-  if (!s) return t('students.statuses.active')
-  return t('students.statuses.' + s, s)
+  return 'TZS ' + Number(cents / 100).toLocaleString('sw-TZ', { minimumFractionDigits: 0 })
 }
 
 async function fetchData() {
@@ -420,30 +395,13 @@ function resetFilters() {
   fetchData()
 }
 
-function selectRow(student) {
-  selectedStudent.value = selectedStudent.value?.id === student.id ? null : student
-}
-
 function openDetail(student) {
-  drawerStudent.value = student
+  selectedStudent.value = student
 }
 
 function openEdit(student) {
   editStudent.value = student
   showEditModal.value = true
-}
-
-function goRecordPromise(student) {
-  router.push({ name: 'MwanafunziDetail', params: { id: student.id }, query: { tab: 'ahadi' } })
-}
-
-function openContextMenu(event, student) {
-  selectedStudent.value = student
-  contextMenu.value = { visible: true, x: event.clientX, y: event.clientY, student }
-}
-
-function onShellClick() {
-  contextMenu.value.visible = false
 }
 
 const showOrphanModal = ref(false)
@@ -457,11 +415,14 @@ async function confirmDelete(student) {
   preview.value = null
   showDeleteModal.value = true
 
+  // Fetched per open rather than cached: an invoice may have been raised or paid
+  // since the list was loaded, and this is the number the decision rests on.
   previewLoading.value = true
   try {
     const { data } = await api.get(`/students/${student.id}/deletion-preview`)
     preview.value = data
   } catch {
+    // A failed preview must not block the delete — it is context, not a gate.
     preview.value = null
   } finally {
     previewLoading.value = false
@@ -470,11 +431,17 @@ async function confirmDelete(student) {
 
 async function doDelete() {
   deleting.value = true
+  // Captured before the request, because the preview is cleared with the modal
+  // and this decides whether there is anything left to review afterwards.
   const hadInvoices = (preview.value?.invoice_count || 0) > 0
   try {
     await studentsStore.deleteStudent(deleteTarget.value.id)
     showDeleteModal.value = false
     fetchData()
+
+    // The student is gone but their invoices are not. Open the list of invoices
+    // left behind so they can be cleared now, rather than leaving the user to
+    // find the screen later and remember why they wanted it.
     if (hadInvoices) showOrphanModal.value = true
   } catch (e) {
     alert(e?.response?.data?.message || 'Imeshindwa kufuta.')
@@ -483,6 +450,10 @@ async function doDelete() {
   }
 }
 
+// A completed registration refreshes the list but leaves the modal open on its
+// confirmation card. Closing here would put the operator straight back on the
+// list with nothing said, which is the ambiguity that produced duplicate
+// registrations; the modal closes when they acknowledge it.
 function onStudentRegistered() {
   fetchData()
 }
@@ -493,12 +464,11 @@ function onStudentSaved() {
   fetchData()
 }
 
-function onDocClick() {
-  contextMenu.value.visible = false
-}
+function onDocClick() { activeRow.value = null }
 
 onMounted(async () => {
   document.addEventListener('click', onDocClick)
+  // Initialize school_id filter from store
   if (schoolStore.activeSchoolId) {
     filters.value.school_id = String(schoolStore.activeSchoolId)
   }
@@ -512,336 +482,212 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-/* ── Force pure white regardless of app theme ── */
-.wl-shell, .wl-shell * {
-  box-sizing: border-box;
-}
-
-.wl-shell {
-  display: flex;
-  flex-direction: column;
-  height: calc(100vh - 120px);
-  background: #ffffff !important;
-  border: 1px solid #d0d7de;
-  overflow: hidden;
-  font-size: 12.5px;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  color: #24292f;
-}
-
-/* ── Top bar ── */
-.wl-topbar {
+/* ── Top bar (scrolls away) ── */
+.sg-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 6px 12px;
-  border-bottom: 1px solid #d0d7de;
-  background: #f6f8fa !important;
-  flex-shrink: 0;
+  gap: 8px;
+  padding: 6px 4px 4px;
 }
-.wl-topbar-left  { display: flex; align-items: center; gap: 6px; }
-.wl-topbar-right { display: flex; align-items: center; gap: 6px; }
+.sg-topbar-left { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #4a5568; }
+.sg-topbar-right { display: flex; align-items: center; gap: 8px; }
+.sg-count { white-space: nowrap; }
+.sg-perpage {
+  padding: 2px 4px; font-size: 13px; border: 1px solid #c8d3e0;
+  border-radius: 3px; background: #fff; cursor: pointer;
+}
+.sg-addbtn { white-space: nowrap; }
 
-.wl-showing {
-  font-size: 12px;
-  color: #24292f !important;
-  white-space: nowrap;
-}
-.wl-perpage-label {
-  font-size: 12px;
-  color: #57606a !important;
-}
-
-.wl-btn-filter {
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid #d0d7de;
-  border-radius: 2px;
-  background: #ffffff !important;
-  font-size: 12px;
-  color: #57606a !important;
-  cursor: pointer;
-}
-.wl-btn-filter:hover { background: #f0f6ff !important; color: #0969da !important; }
-.wl-btn-filter--active { background: #dbeafe !important; border-color: #0969da; color: #0969da !important; }
-
-/* ── Collapsible filters panel ── */
-.wl-filters-panel {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
-  padding: 5px 12px;
-  border-bottom: 1px solid #d0d7de;
-  background: #f0f6ff !important;
-  flex-shrink: 0;
-}
-
-.wl-input, .wl-select {
-  height: 26px;
-  padding: 0 7px;
-  border: 1px solid #d0d7de;
-  border-radius: 2px;
-  font-size: 12px;
-  background: #ffffff !important;
-  color: #24292f !important;
-  outline: none;
-}
-.wl-input:focus, .wl-select:focus { border-color: #0969da; box-shadow: 0 0 0 2px rgba(9,105,218,.15); }
-.wl-select--sm { width: 56px; }
-
-.wl-btn-reset {
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid #d0d7de;
-  border-radius: 2px;
-  background: #ffffff !important;
-  font-size: 12px;
-  color: #57606a !important;
-  cursor: pointer;
-}
-.wl-btn-reset:hover { background: #f3f4f6 !important; }
-
-.wl-btn-add {
-  height: 28px;
-  padding: 0 14px;
-  border: none;
-  border-radius: 3px;
-  background: #0969da !important;
-  color: #fff !important;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.wl-btn-add:hover { background: #0860ca !important; }
-
-/* top-bar pagination */
-.wl-pagination-top {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.wl-pagination-top button {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid #d0d7de;
-  border-radius: 3px;
-  background: #ffffff !important;
-  font-size: 12px;
-  color: #24292f !important;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.wl-pagination-top button:hover:not(:disabled) { background: #f0f6ff !important; border-color: #0969da; color: #0969da !important; }
-.wl-pagination-top button:disabled { opacity: .35; cursor: default; }
-.wl-page--active { background: #0969da !important; color: #fff !important; border-color: #0969da !important; }
-
-/* ── Action bar ── */
-.wl-actionbar {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px 8px;
-  border-bottom: 1px solid #d0d7de;
-  background: #f6f8fa !important;
-  flex-shrink: 0;
-}
-
-.wl-act {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 24px;
-  padding: 0 10px;
-  border: 1px solid #d0d7de;
-  border-radius: 2px;
-  background: #ffffff !important;
-  font-size: 11.5px;
-  color: #24292f !important;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.wl-act:not(:disabled):hover { background: #f0f6ff !important; border-color: #0969da; color: #0969da !important; }
-.wl-act:disabled { opacity: .4; cursor: default; }
-.wl-act--danger:not(:disabled):hover { background: #fff0f0 !important; border-color: #cf222e; color: #cf222e !important; }
-.wl-act-icon { font-size: 10px; }
-
-.wl-hint {
-  margin-left: auto;
-  font-size: 11px;
-  color: #8c959f !important;
-  font-style: italic;
-}
-
-/* ── Table wrapper ── */
-.wl-table-wrap {
-  flex: 1;
-  overflow: auto;
-  background: #ffffff !important;
-}
-
-.wl-loading {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 60px;
-  background: #ffffff;
-}
-
-/* ── Table ── */
-.wl-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-  background: #ffffff;
-}
-
-/* sticky header */
-.wl-table thead tr {
+/* ── Sticky outer wrapper (filters + toolbar together) ── */
+.sg-sticky-header {
   position: sticky;
   top: 0;
-  z-index: 2;
-  background: #1a56db !important;
+  z-index: 100;
+  background: #f4f6f8;
+  padding-bottom: 0;
+  margin-bottom: 0;
 }
 
-.wl-table th {
-  padding: 5px 8px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #ffffff !important;
-  text-transform: uppercase;
-  letter-spacing: .04em;
-  border-right: 1px solid #3b6fe0;
-  border-bottom: 2px solid #d0d7de;
+/* ── Filter toggle button (in topbar) ── */
+.sg-filter-btn {
+  position: relative;
+  border: 1px solid #c8d3e0;
+  border-radius: 4px;
+  padding: 3px 10px;
+  font-size: 13px;
+  background: #fff;
+  cursor: pointer;
+  color: #1a2a3a;
   white-space: nowrap;
-  text-align: left;
-  background: #1a56db !important;
-  cursor: pointer;
-  user-select: none;
+  transition: background 0.1s, border-color 0.1s;
 }
-.wl-table th:last-child { border-right: none; }
-.wl-table th:hover { background: #1648c0 !important; }
-
-.wl-sort {
-  color: rgba(255,255,255,0.7);
-  font-size: 10px;
-  font-style: normal;
+.sg-filter-btn:hover { background: #e8f0fe; border-color: #1565c0; }
+.sg-filter-btn.active { background: #e8f0fe; border-color: #1565c0; color: #1565c0; font-weight: 600; }
+.sg-filter-dot {
+  position: absolute;
+  top: 3px; right: 3px;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: #e53935;
 }
 
-/* body rows — alternating stripe */
-.wl-table tbody tr {
-  cursor: pointer;
-  border-bottom: 1px solid #dde3ea;
-  background: #ffffff;
+/* ── Filters panel (sticky, inside wrapper, collapsible) ── */
+.sg-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px 5px;
+  flex-wrap: nowrap;
+  background: #eef2f7;
+  border-bottom: 1px solid #c8d3e0;
 }
-.wl-table tbody tr:nth-child(even) {
-  background: #e8f0fb;
+.sg-filters .sg-filter-input  { flex: 1.2; min-width: 0; width: auto !important; font-size: 13px; }
+.sg-filters .sg-filter-select { flex: 1;   min-width: 0; width: auto !important; font-size: 13px; }
+.sg-filter-reset { flex-shrink: 0; white-space: nowrap; font-size: 13px; }
+
+/* Pager */
+.sg-pager { display: flex; gap: 2px; }
+.sg-page-btn {
+  background: #fff; border: 1px solid #c8d3e0; color: #1a2a3a;
+  padding: 3px 9px; font-size: 12px; border-radius: 3px; cursor: pointer;
+  transition: background 0.1s;
 }
-.wl-table tbody tr:hover {
-  background: #cce0ff !important;
+.sg-page-btn:hover:not(:disabled) { background: #e8f0fe; }
+.sg-page-btn.active { background: #1565c0; color: #fff; border-color: #1565c0; }
+.sg-page-btn:disabled { opacity: 0.45; cursor: default; }
+
+/* ── Sticky toolbar ── */
+.sg-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  background: #f0f4f8;
+  border: 1px solid #c8d3e0;
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  gap: 8px;
+  flex-wrap: wrap;
 }
-.wl-table tbody tr.wl-row--selected {
-  background: #0969da !important;
+.sg-toolbar-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+.sg-tb-btn {
+  border: 1px solid #b0bec5; border-radius: 3px; padding: 4px 12px;
+  font-size: 13px; cursor: pointer; background: #fff;
+  transition: background 0.1s, opacity 0.1s;
+  white-space: nowrap;
 }
-.wl-table tbody tr.wl-row--selected td {
-  color: #ffffff !important;
-  border-right-color: rgba(255,255,255,.2);
+.sg-tb-btn:disabled { opacity: 0.38; cursor: default; }
+.sg-tb-view:not(:disabled):hover    { background: #e3f2fd; }
+.sg-tb-edit:not(:disabled):hover    { background: #e8f5e9; }
+.sg-tb-promise:not(:disabled):hover { background: #fff8e1; }
+.sg-tb-delete:not(:disabled):hover  { background: #ffebee; color: #c62828; }
+.sg-toolbar-hint { font-size: 11px; color: #90a4ae; white-space: nowrap; }
+
+/* ── Grid ── */
+.student-grid-wrap {
+  border: 1px solid #c8d3e0;
+  border-radius: 0 0 4px 4px;
+  overflow: visible;
+  background: #fff;
+  font-size: 13px;
 }
-.wl-table tbody tr.wl-row--selected .wl-paid,
-.wl-table tbody tr.wl-row--selected .wl-debt,
-.wl-table tbody tr.wl-row--selected :deep(.badge),
-.wl-table tbody tr.wl-row--selected :deep(.status-badge) {
-  color: #ffffff !important;
-  background: rgba(255,255,255,.25) !important;
-  border-color: transparent !important;
+.student-grid { display: flex; flex-direction: column; overflow: visible; }
+
+/* 10-column layout */
+.sg-head,
+.sg-row {
+  display: grid;
+  grid-template-columns:
+    minmax(130px, 1.8fr)  /* Name */
+    minmax(110px, 1.3fr)  /* Admission */
+    110px                 /* DOB */
+    minmax(90px,  1fr)    /* Class */
+    minmax(100px, 1.2fr)  /* School */
+    60px                  /* Gender */
+    minmax(90px,  1fr)    /* Sponsorship */
+    100px                 /* Admitted */
+    minmax(80px,  0.9fr)  /* Outstanding */
+    80px;                 /* Status */
+  align-items: center;
+  border-bottom: 1px solid #d0dae6;
 }
 
-.wl-row--filler {
-  cursor: default;
-  height: 22px;
-}
-.wl-row--filler:hover { background: inherit !important; }
-
-.wl-table td {
-  padding: 3px 8px;
+.sg-head {
+  background: #dce8f5;
+  font-weight: 700;
   font-size: 12px;
-  color: #24292f !important;
-  border-right: 1px solid #eaeef2;
+  color: #1a2a3a;
+  user-select: none;
+  border-bottom: 2px solid #9cb8d8;
+  position: sticky;
+  top: 0; /* sticks within the scroll container, below the fixed sg-sticky-header */
+  z-index: 40;
+}
+
+.sg-cell {
+  padding: 5px 8px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  background: transparent;
-  line-height: 1.6;
+  border-right: 1px solid #c8d3e0;
+  line-height: 1.3;
 }
-.wl-table td:last-child { border-right: none; }
+.sg-cell:last-child { border-right: none; }
 
-.wl-cell--mono  { font-family: ui-monospace, 'Cascadia Mono', monospace; font-size: 11.5px; color: #0969da !important; }
-.wl-cell--name  { font-weight: 600; color: #24292f !important; }
-.wl-cell--school { font-size: 11.5px; color: #57606a !important; }
+.sg-sort { cursor: pointer; display: flex; align-items: center; gap: 4px; }
+.sg-sort:hover { background: #c6d9ef; }
+.sg-arrow { font-size: 10px; color: #5a7a9a; flex-shrink: 0; }
 
-.wl-paid  { color: #1a7f37 !important; font-size: 11.5px; font-weight: 500; }
-.wl-debt  { color: #cf222e !important; font-weight: 600; font-size: 11.5px; }
-
-.wl-empty {
-  text-align: center;
-  color: #8c959f;
-  padding: 48px;
-  font-size: 13px;
-  background: #ffffff;
+.sg-row {
+  background: #fff;
+  cursor: pointer;
+  transition: background 0.07s;
+  overflow: visible;
+  position: relative;
 }
+.sg-row--alt { background: #f2f6fb; }
+.sg-row:hover:not(.sg-row--selected) { background: #dbeeff; }
+.sg-row--selected { background: #1565c0 !important; color: #fff !important; }
+.sg-row--selected .sg-paid,
+.sg-row--selected .sg-debt,
+.sg-row--selected .sg-mono { color: #fff !important; }
 
-/* ── Context menu ── */
-.wl-ctx {
+.sg-name  { font-weight: 600; }
+.sg-mono  { font-family: 'Consolas','Courier New',monospace; color: #0d47a1; letter-spacing:.02em; }
+.sg-paid  { color: #1b7a3e; font-weight: 600; font-size: 12px; }
+.sg-debt  { color: #c62828; font-weight: 700; font-size: 12px; }
+.sg-empty { padding: 32px; text-align: center; color: #6c757d; font-size: 14px; }
+</style>
+
+<!-- Dropdown is teleported to <body>; must be un-scoped -->
+<style>
+.sg-dropdown {
   position: fixed;
+  background: #fff;
+  border: 1px solid #c8d3e0;
+  border-radius: 5px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.18);
   z-index: 9999;
-  background: #ffffff;
-  border: 1px solid #d0d7de;
-  border-radius: 4px;
-  box-shadow: 0 8px 24px rgba(140,149,159,.25);
-  padding: 4px;
-  min-width: 170px;
+  min-width: 175px;
+  padding: 3px;
   display: flex;
   flex-direction: column;
-  gap: 1px;
 }
-.wl-ctx button {
-  display: block;
-  width: 100%;
-  padding: 5px 10px;
-  text-align: left;
+.sg-dd-item {
   background: none;
   border: none;
-  border-radius: 2px;
-  font-size: 12px;
-  color: #24292f;
+  text-align: left;
+  padding: 7px 12px;
+  font-size: 13px;
   cursor: pointer;
-}
-.wl-ctx button:hover { background: #f6f8fa; }
-.wl-ctx--danger { color: #cf222e !important; }
-
-/* ── Status badges ── */
-.wl-badge {
-  display: inline-block;
-  padding: 2px 10px;
-  border-radius: 20px;
-  font-size: 11px;
-  font-weight: 600;
+  border-radius: 3px;
+  color: #1a2a3a;
   white-space: nowrap;
-  color: #fff !important;
+  width: 100%;
 }
-.wl-badge--active       { background: #1a7f37; }
-.wl-badge--sponsored    { background: #0969da; }
-.wl-badge--half_sponsored { background: #6e40c9; }
-.wl-badge--orphaned     { background: #9a6700; }
-.wl-badge--transferred  { background: #57606a; }
-.wl-badge--graduated    { background: #0969da; }
-.wl-badge--dropped      { background: #cf222e; }
-
-.wl-table tbody tr.wl-row--selected .wl-badge {
-  background: rgba(255,255,255,.3) !important;
-  color: #fff !important;
-}
+.sg-dd-item:hover { background: #eaf2ff; }
+.sg-dd-item--danger { color: #c62828; }
+.sg-dd-item--danger:hover { background: #fdecea; }
 </style>

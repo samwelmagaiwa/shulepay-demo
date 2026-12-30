@@ -8,22 +8,59 @@ use App\Traits\BelongsToSchool;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Cache;
 
 class Payment extends Model
 {
     use BelongsToSchool, SoftDeletes;
 
+    protected static function booted(): void
+    {
+        $bust = function (self $payment): void {
+            // In tenant mode school_id may not be stored on the row; use the active
+            // tenancy school so the bust hits the right per-school cache bucket.
+            $schoolId = app()->bound('tenancy.school')
+                ? app('tenancy.school')->id
+                : ($payment->school_id ?: 'all');
+            Cache::forget('dashboard_stats_'.$schoolId.'_'.now()->format('Ymd'));
+        };
+
+        static::saved($bust);
+        static::deleted($bust);
+        static::restored($bust);
+    }
+
     protected $fillable = [
-        'invoice_id', 'student_id', 'school_id', 'receipt_id',
-        'amount_cents', 'method', 'reference_number',
-        'paid_at', 'recorded_by', 'notes',
+        'invoice_id',
+        'student_id',
+        'school_id',
+        'receipt_id',
+        'amount_cents',
+        'method',
+        'reference_number',
+        'paid_at',
+        'recorded_by',
+        'notes',
     ];
 
     protected $casts = [
         'amount_cents' => MoneyCast::class,
         'paid_at' => 'datetime',
-        'method' => PaymentMethod::class,
     ];
+
+    public function getMethodAttribute($value): PaymentMethod|string|null
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        return PaymentMethod::tryFrom($value) ?? $value;
+    }
+
+    public function setMethodAttribute($value): void
+    {
+        $this->attributes['method'] = $value instanceof PaymentMethod ? $value->value : $value;
+    }
 
     public function invoice(): BelongsTo
     {

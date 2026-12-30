@@ -78,7 +78,7 @@ class DashboardLockController extends Controller
         $lock = DashboardPrivacy::lockFor($user);
 
         if ($lock === null) {
-            return response()->json(['message' => 'Hakuna msimbo uliowekwa.'], 422);
+            return response()->json(['message' => __('messages.no_code_has_been_set')], 422);
         }
 
         $throttle = 'dashboard-unlock:'.$user->id;
@@ -91,7 +91,7 @@ class DashboardLockController extends Controller
         if (! Hash::check($request->string('code')->toString(), $lock->code_hash)) {
             RateLimiter::hit($throttle, 60);
 
-            return response()->json(['message' => 'Msimbo si sahihi.'], 422);
+            return response()->json(['message' => __('messages.the_code_is_incorrect')], 422);
         }
 
         RateLimiter::clear($throttle);
@@ -109,7 +109,7 @@ class DashboardLockController extends Controller
         $lock = DashboardPrivacy::lockFor($user);
 
         if ($lock === null) {
-            return response()->json(['message' => 'Hakuna msimbo uliowekwa.'], 422);
+            return response()->json(['message' => __('messages.no_code_has_been_set')], 422);
         }
 
         // A 4-digit code is brute-forceable in seconds without this.
@@ -123,7 +123,7 @@ class DashboardLockController extends Controller
         if (! Hash::check($request->string('code')->toString(), $lock->code_hash)) {
             RateLimiter::hit($throttle, 60);
 
-            return response()->json(['message' => 'Msimbo si sahihi.'], 422);
+            return response()->json(['message' => __('messages.the_code_is_incorrect')], 422);
         }
 
         RateLimiter::clear($throttle);
@@ -146,7 +146,7 @@ class DashboardLockController extends Controller
         $user = $request->user();
 
         if (! Hash::check($request->string('password')->toString(), $user->password)) {
-            return response()->json(['message' => 'Nenosiri si sahihi.'], 422);
+            return response()->json(['message' => __('messages.incorrect_password')], 422);
         }
 
         DashboardPrivacy::lockFor($user)?->delete();

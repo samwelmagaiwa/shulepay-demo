@@ -516,7 +516,7 @@ const formatDate = (dateStr) => {
 
       <!-- Patient Categories Ribbon (Original) -->
       <div class="card premium-shadow mb-4 overflow-hidden border-0">
-        <div class="card-header bg-white border-0 py-3 d-flex align-items-center justify-content-between">
+        <div class="card-header bg-body border-0 py-3 d-flex align-items-center justify-content-between">
           <div class="d-flex align-items-center gap-2">
             <h4 class="mb-0 fw-bold text-primary" style="font-size: 20px">
               {{ t('dashboard.classSummaryTitle') }}
@@ -534,7 +534,7 @@ const formatDate = (dateStr) => {
               class="col"
             >
               <div
-                class="p-3 border rounded h-100 d-flex flex-column align-items-center justify-content-between text-center bg-white shadow-sm hover-lift"
+                class="p-3 border rounded h-100 d-flex flex-column align-items-center justify-content-between text-center bg-body shadow-sm hover-lift"
                 :class="{ 'cursor-pointer': item.unassigned }"
                 @click="item.unassigned ? (showUnassigned = true) : null"
               >
@@ -583,7 +583,7 @@ const formatDate = (dateStr) => {
       <CRow class="mb-4">
         <CCol :lg="6">
           <div class="card h-100 border-0 shadow-sm">
-            <div class="card-header bg-white border-0 p-3">
+            <div class="card-header bg-body border-0 p-3">
               <h5 class="mb-0 fw-bold text-primary" style="font-size: 20px">
                 {{ t('dashboard.feesChartTitle') }}
               </h5>
@@ -608,7 +608,7 @@ const formatDate = (dateStr) => {
 
         <CCol :lg="6">
           <div class="card h-100 border-0 shadow-sm">
-            <div class="card-header bg-white border-0 py-3">
+            <div class="card-header bg-body border-0 py-3">
               <h5 class="mb-0 fw-bold text-primary" style="font-size: 20px">
                 {{ t('dashboard.feesDistTitle') }}
               </h5>

@@ -13,10 +13,10 @@ class AcademicYearController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $schoolId = $request->query('school_id') ?? auth()->user()->school_id;
+        $schoolId = $this->schoolIdForQuery($request);
 
         $years = AcademicYear::with('terms')
-            ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
+            ->when(! $this->isTenantMode() && $schoolId, fn ($q) => $q->where('school_id', $schoolId))
             ->orderByDesc('name')
             ->get();
 
@@ -30,32 +30,41 @@ class AcademicYearController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $schoolId = $request->input('school_id') ?? auth()->user()->school_id;
+        $schoolId = $this->schoolIdForQuery($request);
+        $tenantMode = $this->isTenantMode();
+
+        $uniqueRule = $tenantMode
+            ? Rule::unique('academic_years')
+            : Rule::unique('academic_years')->where('school_id', $schoolId);
 
         $data = $request->validate([
-            'name' => [
-                'required', 'string', 'max:100',
-                Rule::unique('academic_years')->where('school_id', $schoolId),
-            ],
-            'school_id' => 'required|integer|exists:schools,id',
+            'name' => ['required', 'string', 'max:100', $uniqueRule],
+            'school_id' => $tenantMode ? 'sometimes|integer' : 'required|integer|exists:schools,id',
             'start_date' => 'required|date',
             'end_date' => 'required|date|after:start_date',
             'is_current' => 'boolean',
         ]);
 
-        $year = DB::transaction(function () use ($data) {
+        $year = DB::transaction(function () use ($data, $tenantMode, $schoolId) {
             if (! empty($data['is_current'])) {
-                AcademicYear::where('school_id', $data['school_id'])
-                    ->update(['is_current' => false]);
+                $q = AcademicYear::query();
+                if (! $tenantMode) {
+                    $q->where('school_id', $data['school_id'] ?? $schoolId);
+                }
+                $q->update(['is_current' => false]);
             }
 
-            return AcademicYear::create([
+            $createData = [
                 'name' => $data['name'],
-                'school_id' => $data['school_id'],
                 'start_date' => $data['start_date'],
                 'end_date' => $data['end_date'],
                 'is_current' => $data['is_current'] ?? false,
-            ]);
+            ];
+            if (! $tenantMode) {
+                $createData['school_id'] = $data['school_id'] ?? $schoolId;
+            }
+
+            return AcademicYear::create($createData);
         });
 
         return response()->json($year, 201);
@@ -63,27 +72,29 @@ class AcademicYearController extends Controller
 
     public function update(Request $request, AcademicYear $academicYear): JsonResponse
     {
+        $tenantMode = $this->isTenantMode();
         $schoolId = $request->input('school_id') ?? $academicYear->school_id;
 
+        $uniqueRule = $tenantMode
+            ? Rule::unique('academic_years')->ignore($academicYear->id)
+            : Rule::unique('academic_years')->where('school_id', $schoolId)->ignore($academicYear->id);
+
         $data = $request->validate([
-            'name' => [
-                'sometimes', 'required', 'string', 'max:100',
-                Rule::unique('academic_years')
-                    ->where('school_id', $schoolId)
-                    ->ignore($academicYear->id),
-            ],
+            'name' => ['sometimes', 'required', 'string', 'max:100', $uniqueRule],
             'school_id' => 'sometimes|required|integer|exists:schools,id',
             'start_date' => 'sometimes|required|date',
             'end_date' => 'sometimes|required|date|after:start_date',
             'is_current' => 'sometimes|boolean',
         ]);
 
-        DB::transaction(function () use ($data, $academicYear) {
+        DB::transaction(function () use ($data, $academicYear, $tenantMode) {
             if (! empty($data['is_current'])) {
-                $schoolId = $data['school_id'] ?? $academicYear->school_id;
-                AcademicYear::where('school_id', $schoolId)
-                    ->where('id', '!=', $academicYear->id)
-                    ->update(['is_current' => false]);
+                $q = AcademicYear::where('id', '!=', $academicYear->id);
+                if (! $tenantMode) {
+                    $schoolId = $data['school_id'] ?? $academicYear->school_id;
+                    $q->where('school_id', $schoolId);
+                }
+                $q->update(['is_current' => false]);
             }
 
             $academicYear->update($data);
@@ -95,10 +106,10 @@ class AcademicYearController extends Controller
     public function destroy(AcademicYear $academicYear): JsonResponse
     {
         if ($academicYear->terms()->exists()) {
-            return response()->json(['message' => 'An academic year with terms cannot be deleted. Please delete its terms first.'], 422);
+            return response()->json(['message' => __('messages.an_academic_year_with_terms_cannot_be')], 422);
         }
         $academicYear->delete();
 
-        return response()->json(['message' => 'Academic year deleted.']);
+        return response()->json(['message' => __('messages.academic_year_deleted')]);
     }
 }

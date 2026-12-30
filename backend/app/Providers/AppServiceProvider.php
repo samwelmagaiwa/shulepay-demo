@@ -3,8 +3,7 @@
 namespace App\Providers;
 
 use App\Models\User;
-use App\Services\Sms\BeemGateway;
-use App\Services\Sms\KilakonaGateway;
+use App\Services\Sms\SchoolAwareGateway;
 use App\Services\Sms\SmsGatewayInterface;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -16,12 +15,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->bind(SmsGatewayInterface::class, function () {
-            return match (config('sms.driver')) {
-                'beem' => new BeemGateway,
-                default => new KilakonaGateway,
-            };
-        });
+        $this->app->bind(SmsGatewayInterface::class, fn () => new SchoolAwareGateway);
     }
 
     public function boot(): void

@@ -1,92 +1,36 @@
 <template>
-  <CContainer fluid>
-    <!-- Table -->
-    <CCard style="position:relative; overflow:visible;">
-      <!-- Toolbar overlay: top-right above Actions column -->
-      <div style="position:absolute; top:6px; right:8px; z-index:10; display:flex; align-items:center; gap:6px;">
-        <CFormInput v-model="search" :placeholder="t('common.search') + '...'" @input="debouncedLoad" size="sm" style="min-width:160px; max-width:240px;" />
-        <CButton color="secondary" variant="outline" size="sm" @click="search = ''; page = 1; loadData()">{{ t('common.reset') }}</CButton>
-        <CButton color="primary" size="sm" @click="openAdd" style="white-space:nowrap;"><CIcon icon="cilPlus" class="me-1" />{{ t('guardians.add') }}</CButton>
-      </div>
-      <CCardBody class="p-0" style="overflow:visible;">
-        <div v-if="store.loading" class="text-center py-5"><CSpinner color="primary" /></div>
-        <div v-else-if="!store.guardians.length" class="text-muted py-5 px-3">
-          <div class="text-center mt-4">{{ t('guardians.noGuardians') }}</div>
-        </div>
-        <CTable v-else hover class="mb-0" style="table-layout:auto; width:100%;">
-          <CTableHead class="table-light">
-            <CTableRow>
-              <CTableHeaderCell style="white-space:nowrap;">{{ t('common.name') }}</CTableHeaderCell>
-              <CTableHeaderCell style="white-space:nowrap;">{{ t('guardians.phone') }}</CTableHeaderCell>
-              <CTableHeaderCell style="white-space:nowrap;">{{ t('guardians.relation') }}</CTableHeaderCell>
-              <CTableHeaderCell style="white-space:nowrap;">{{ t('guardians.children') }}</CTableHeaderCell>
-              <CTableHeaderCell class="text-center" style="width:56px; white-space:nowrap; padding-top:38px;">{{ t('common.actions') }}</CTableHeaderCell>
-            </CTableRow>
-          </CTableHead>
-          <CTableBody>
-            <CTableRow v-for="g in store.guardians" :key="g.id">
-              <CTableDataCell class="fw-semibold" style="white-space:nowrap;">{{ g.full_name || g.user?.name || '—' }}</CTableDataCell>
-              <CTableDataCell style="white-space:nowrap;">{{ g.phone || g.user?.phone || '—' }}</CTableDataCell>
-              <CTableDataCell style="white-space:nowrap;">{{ g.relation || '—' }}</CTableDataCell>
-              <!-- Children: single badge inline; multiple → collapsible dropdown -->
-              <CTableDataCell style="position:relative; white-space:nowrap;">
-                <template v-if="!g.students?.length">—</template>
-                <template v-else-if="g.students.length === 1">
-                  <CBadge color="info" shape="rounded-pill">{{ g.students[0].full_name }}</CBadge>
-                </template>
-                <template v-else>
-                  <CButton size="sm" color="info" variant="outline"
-                           style="font-size:.75rem; padding:2px 8px;"
-                           @click.stop="toggleChildMenu(g, $event)">
-                    {{ g.students.length }} watoto ▾
-                  </CButton>
-                  <Teleport to="body">
-                    <div v-if="activeChildRow === g.id"
-                         :style="{ position: 'fixed', ...vPos(childMenuPos), left: childMenuPos.left + 'px', background: '#fff', border: '1px solid #dee2e6', borderRadius: '6px', boxShadow: '0 2px 8px rgba(0,0,0,.12)', padding: '6px 8px', zIndex: 2000, minWidth: '180px', maxHeight: '260px', overflowY: 'auto' }"
-                         @click.stop>
-                      <div v-for="s in g.students" :key="s.id"
-                           style="padding:3px 0; font-size:.85rem; border-bottom:1px solid #f0f0f0;">
-                        <CBadge color="info" shape="rounded-pill" class="me-1">{{ s.full_name }}</CBadge>
-                      </div>
-                    </div>
-                  </Teleport>
-                </template>
-              </CTableDataCell>
-              <CTableDataCell style="position:relative; min-width:56px; text-align:center; white-space:nowrap;">
-                <CButton size="sm" color="secondary" variant="ghost" @click.stop="toggleActionMenu(g, $event)">👁️</CButton>
-                <Teleport to="body">
-                  <div v-if="activeRow === g.id"
-                       :style="{ position: 'fixed', ...vPos(actionMenuPos), right: actionMenuPos.right + 'px', background: '#fff', border: '1px solid #dee2e6', borderRadius: '6px', boxShadow: '0 4px 16px rgba(0,0,0,.14)', padding: '4px', display: 'flex', flexDirection: 'column', gap: '2px', zIndex: 2000, minWidth: '160px' }"
-                       @click.stop>
-                    <CButton size="sm" color="info" variant="ghost" class="text-start" @click="openView(g); activeRow = null">👁️ {{ t('common.view') }}</CButton>
-                    <CButton size="sm" color="secondary" variant="ghost" class="text-start" @click="openEdit(g); activeRow = null">✏️ {{ t('common.edit') }}</CButton>
-                    <CButton size="sm" color="danger" variant="ghost" class="text-start" @click="remove(g); activeRow = null">🗑️ {{ t('common.delete') }}</CButton>
-                  </div>
-                </Teleport>
-              </CTableDataCell>
-            </CTableRow>
-          </CTableBody>
-        </CTable>
-      </CCardBody>
-    </CCard>
+  <CContainer fluid class="xg-page">
+    <XStats :cards="cards" />
 
-    <!-- Pagination -->
-    <div v-if="meta.last_page > 1" class="d-flex justify-content-between align-items-center mt-3 flex-wrap gap-2"
-         style="position:relative; z-index:1;">
-      <small class="text-medium-emphasis">
-        {{ t('common.showing', { from: (meta.current_page - 1) * meta.per_page + 1, to: Math.min(meta.current_page * meta.per_page, meta.total), total: meta.total }) }}
-      </small>
-      <CPagination aria-label="Ukurasa" size="sm">
-        <CPaginationItem :disabled="meta.current_page <= 1" @click="page = meta.current_page - 1; loadData()">{{ t('common.prev') }}</CPaginationItem>
-        <CPaginationItem
-          v-for="p in visiblePages"
-          :key="p"
-          :active="p === meta.current_page"
-          @click="page = p; loadData()"
-        >{{ p }}</CPaginationItem>
-        <CPaginationItem :disabled="meta.current_page >= meta.last_page" @click="page = meta.current_page + 1; loadData()">{{ t('common.next') }}</CPaginationItem>
-      </CPagination>
-    </div>
+    <XBar :meta="meta" v-model:per-page="perPage" :filters-active="!!search" @page="goPage" @update:per-page="goPage(1)">
+      <template #actions>
+        <CButton color="success" size="sm" @click="openAdd"><CIcon icon="cilPlus" class="me-1" /> {{ t('guardians.add') }}</CButton>
+      </template>
+      <template #toolbar>
+        <button class="xg-tb-btn" :disabled="!sel" @click="sel && openView(sel)">🔍 {{ t('common.view') }}</button>
+        <button class="xg-tb-btn" :disabled="!sel" @click="sel && openEdit(sel)">✏️ {{ t('common.edit') }}</button>
+        <button class="xg-tb-btn is-danger" :disabled="!sel" @click="sel && remove(sel)">🗑️ {{ t('common.delete') }}</button>
+      </template>
+      <template #search>
+        <CFormInput v-model="search" :placeholder="t('common.search') + '...'" @input="debouncedLoad" />
+        <CButton color="secondary" variant="outline" size="sm" @click="search = ''; goPage(1)">{{ t('common.reset') }}</CButton>
+      </template>
+    </XBar>
+
+    <XGrid v-model:selected-id="selId" :columns="columns" :rows="store.guardians" :loading="store.loading" :empty="t('guardians.noGuardians')"
+           :min-width="980" :menu="menuFor" @open="openView">
+      <template #cell-name="{ row }"><span class="xg-name">{{ row.full_name || row.user?.name || '—' }}</span></template>
+      <template #cell-email="{ row }"><span class="xg-sub" style="font-size:12px">{{ row.login_email || row.email || row.user?.email || '—' }}</span></template>
+      <template #cell-phone="{ row }">{{ row.phone || row.user?.phone || '—' }}</template>
+      <template #cell-role><span class="xg-pill xg-pill--gray">👨‍👩‍👧 {{ t('guardians.parentRole') }}</span></template>
+      <template #cell-children="{ row }">
+        <template v-if="!row.students?.length">—</template>
+        <template v-else>
+          <span class="xg-pill xg-pill--blue" :title="row.students.map(s => s.full_name).join(', ')">{{ row.students[0].full_name }}</span>
+          <span v-if="row.students.length > 1" class="xg-pill xg-pill--gray ms-1" :title="row.students.map(s => s.full_name).join(', ')">+{{ row.students.length - 1 }}</span>
+        </template>
+      </template>
+    </XGrid>
 
     <!-- View Guardian Modal -->
     <CModal :visible="showViewModal" @close="showViewModal = false" size="lg" class="modal-fullscreen-sm-down">
@@ -108,8 +52,8 @@
             <div>{{ viewTarget.phone || viewTarget.user?.phone || '—' }}</div>
           </CCol>
           <CCol xs="12" sm="6">
-            <div class="text-muted small fw-semibold mb-1">{{ t('common.email') }}</div>
-            <div>{{ viewTarget.email || viewTarget.user?.email || '—' }}</div>
+            <div class="text-muted small fw-semibold mb-1">{{ t('guardians.relation') }}</div>
+            <div>{{ viewTarget.relation || '—' }}</div>
           </CCol>
           <CCol xs="12">
             <div class="text-muted small fw-semibold mb-2">{{ t('guardians.children') }}</div>
@@ -119,6 +63,30 @@
               </CBadge>
             </div>
             <div v-else class="text-muted">—</div>
+          </CCol>
+
+          <!-- Login credentials -->
+          <CCol xs="12">
+            <div class="border rounded-3 p-3 bg-light">
+              <div class="fw-semibold mb-2">🔑 {{ t('guardians.loginCredentials') }}</div>
+              <div class="d-flex flex-wrap gap-3">
+                <div>
+                  <div class="text-muted small fw-semibold mb-1">{{ t('common.email') }} ({{ t('guardians.username') }})</div>
+                  <div class="font-monospace small">{{ viewTarget.login_email || viewTarget.user?.email || '—' }}</div>
+                </div>
+                <div>
+                  <div class="text-muted small fw-semibold mb-1">{{ t('staff.role') }}</div>
+                  <CBadge color="secondary" class="px-2 py-1">👨‍👩‍👧 {{ t('guardians.parentRole') }}</CBadge>
+                </div>
+                <div>
+                  <div class="text-muted small fw-semibold mb-1">{{ t('staff.password') }}</div>
+                  <div class="font-monospace small">
+                    <span v-if="viewTarget.user?.must_change_password" class="text-warning">SCHOOL <span class="text-muted">({{ t('guardians.mustChange') }})</span></span>
+                    <span v-else class="text-success">{{ t('guardians.passwordSet') }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
           </CCol>
         </CRow>
       </CModalBody>
@@ -184,7 +152,7 @@
     <CModal :visible="showDeleteModal" @close="showDeleteModal = false" size="sm" class="modal-fullscreen-sm-down">
       <CModalHeader><CModalTitle>🗑️ {{ t('common.delete') }}</CModalTitle></CModalHeader>
       <CModalBody>
-        <p class="mb-1 text-muted small">{{ t('common.confirmDelete') || 'Are you sure you want to delete?' }}</p>
+        <p class="mb-1 text-muted small">{{ t('common.confirmDelete') || t('ui.muundoWaAda.areYouSureYouWant') }}</p>
         <p class="fw-bold mb-0">{{ deleteTarget?.full_name }}</p>
       </CModalBody>
       <CModalFooter class="gap-2">
@@ -199,65 +167,36 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { CPagination, CPaginationItem } from '@coreui/vue'
 import { useI18n } from 'vue-i18n'
 import { useGuardiansStore } from '@/stores/guardians'
 import { useStudentsStore }  from '@/stores/students'
+import XStats from '@/components/XStats.vue'
+import XBar from '@/components/XBar.vue'
+import XGrid from '@/components/XGrid.vue'
 
 const { t } = useI18n()
 const store        = useGuardiansStore()
 const studentsStore = useStudentsStore()
 
 const search         = ref('')
-const activeRow      = ref(null)
-const activeChildRow = ref(null)
-// Positioned in the viewport (not relative to the table cell) and rendered
-// via Teleport to <body> — an ancestor further up the layout establishes its
-// own stacking context, which silently capped these dropdowns' z-index and
-// let the pagination bar paint over them for rows near the bottom of the page.
-const actionMenuPos = ref({ top: 0, bottom: null, right: 0 })
-const childMenuPos  = ref({ top: 0, bottom: null, left: 0 })
-
-// Estimated menu heights — the action menu is always 3 fixed rows; the
-// children menu grows with the guardian's child count, capped by its own
-// max-height. Rough figures are enough to decide which side has room.
-const ACTION_MENU_HEIGHT = 130
-const CHILD_MENU_HEIGHT_CAP = 260
-
-// Only one of top/bottom is ever set on a menu position — the other stays
-// null so it's left out of the style object rather than rendering as the
-// literal string "nullpx".
-function vPos(pos) {
-  return pos.bottom !== null ? { bottom: pos.bottom + 'px' } : { top: pos.top + 'px' }
-}
-
-function toggleActionMenu(g, event) {
-  if (activeRow.value === g.id) {
-    activeRow.value = null
-    return
-  }
-  const rect = event.currentTarget.getBoundingClientRect()
-  const spaceBelow = window.innerHeight - rect.bottom
-  const openUpward = spaceBelow < ACTION_MENU_HEIGHT && rect.top > spaceBelow
-  actionMenuPos.value = openUpward
-    ? { top: null, bottom: window.innerHeight - rect.top, right: window.innerWidth - rect.right }
-    : { top: rect.bottom, bottom: null, right: window.innerWidth - rect.right }
-  activeRow.value = g.id
-}
-
-function toggleChildMenu(g, event) {
-  if (activeChildRow.value === g.id) {
-    activeChildRow.value = null
-    return
-  }
-  const rect = event.currentTarget.getBoundingClientRect()
-  const spaceBelow = window.innerHeight - rect.bottom
-  const openUpward = spaceBelow < Math.min(CHILD_MENU_HEIGHT_CAP, g.students.length * 30 + 16) && rect.top > spaceBelow
-  childMenuPos.value = openUpward
-    ? { top: null, bottom: window.innerHeight - rect.top, left: rect.left }
-    : { top: rect.bottom, bottom: null, left: rect.left }
-  activeChildRow.value = g.id
-}
+const perPage = ref('20')
+const selId = ref(null)
+const sel = computed(() => store.guardians.find(g => g.id === selId.value) || null)
+const cards = computed(() => [{ label: t('guardians.title', 'Guardians'), value: (meta.value.total || 0).toLocaleString(), tone: 'blue' }])
+const columns = computed(() => [
+  { key: 'name', label: t('common.name'), w: 'minmax(170px, 2fr)' },
+  { key: 'email', label: t('common.email'), w: 'minmax(170px, 1.8fr)' },
+  { key: 'phone', label: t('guardians.phone'), w: 'minmax(130px, 1.2fr)' },
+  { key: 'role', label: t('staff.role'), w: 'minmax(140px, 1.2fr)' },
+  { key: 'relation', label: t('guardians.relation'), w: 'minmax(90px, .8fr)' },
+  { key: 'children', label: t('guardians.children'), w: 'minmax(200px, 2fr)' },
+])
+const menuFor = () => [
+  { label: '🔍 ' + t('common.view'), run: openView },
+  { label: '✏️ ' + t('common.edit'), run: openEdit },
+  { label: '🗑️ ' + t('common.delete'), run: remove, danger: true },
+]
+function goPage(p) { page.value = typeof p === 'number' ? p : 1; loadData() }
 const showViewModal   = ref(false)
 const viewTarget      = ref(null)
 const showDeleteModal = ref(false)
@@ -272,22 +211,13 @@ const page        = ref(1)
 const meta        = ref({ total: 0, last_page: 1, per_page: 20, current_page: 1 })
 let   debouncer   = null
 
-const visiblePages = computed(() => {
-  const total = meta.value.last_page
-  const cur   = meta.value.current_page
-  const delta = 2
-  const start = Math.max(1, cur - delta)
-  const end   = Math.min(total, cur + delta)
-  return Array.from({ length: end - start + 1 }, (_, i) => start + i)
-})
-
 const emptyForm = () => ({ name:'', phone:'', email:'', relation:'', student_ids:[] })
 const form = ref(emptyForm())
 
 function openView(guardian) { viewTarget.value = guardian; showViewModal.value = true }
 
 async function loadData() {
-  const params = { page: page.value }
+  const params = { page: page.value, per_page: perPage.value }
   if (search.value) params.search = search.value
   try {
     await store.fetchGuardians(params)
@@ -358,13 +288,6 @@ async function doDelete() {
   }
 }
 
-function onDocClick() { activeRow.value = null; activeChildRow.value = null }
-
-// The dropdowns are position:fixed, computed once at open time — scrolling
-// the page afterward would leave them floating away from the button that
-// opened them, so close on scroll rather than track position live.
-function onScroll() { activeRow.value = null; activeChildRow.value = null }
-
 // The Children checklist (Edit/Add modal) must offer every student in the
 // school, not just one page — /students is paginated (max 100/page), so a
 // single fetchStudents() call left this list silently truncated to the
@@ -385,21 +308,11 @@ async function loadAllStudents() {
 }
 
 onMounted(async () => {
-  document.addEventListener('click', onDocClick)
-  window.addEventListener('scroll', onScroll, true)
   await loadData()
   try {
     await loadAllStudents()
   } catch {}
 })
 
-onUnmounted(() => {
-  document.removeEventListener('click', onDocClick)
-  window.removeEventListener('scroll', onScroll, true)
-})
+onUnmounted(() => clearTimeout(debouncer))
 </script>
-
-<style scoped>
-:deep(.table-responsive) { overflow: visible; }
-:deep(.card) { overflow: visible; }
-</style>

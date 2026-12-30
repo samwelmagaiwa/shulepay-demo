@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <CContainer fluid class="p-2 p-md-3">
 
     <!-- ── Search / filter bar ─────────────────────────────────────────────── -->
@@ -119,7 +119,7 @@
 
                 <!-- ── Action buttons ───────────────────────────────────────── -->
                 <CTableDataCell class="text-center">
-                  <CDropdown placement="bottom-end">
+                  <CDropdown placement="bottom-end" :auto-close="true" :popper-options="{ modifiers: [{ name: 'flip', options: { fallbackPlacements: ['top-end'] } }] }">
                     <CDropdownToggle color="info" variant="outline" size="sm" :caret="false" style="min-width:36px;">
                       <CIcon icon="cilLowVision" />
                     </CDropdownToggle>
@@ -220,7 +220,7 @@
                       {{ selected.level === 'primary' ? 'Msingi' : 'Sekondari' }}
                     </CBadge>
                     <CBadge :color="selected.is_active ? 'success' : 'danger'" shape="rounded-pill">
-                      {{ selected.is_active ? 'Inafanya kazi' : 'Imezimwa' }}
+                      {{ selected.is_active ? t('budgets.statuses.active') : 'Imezimwa' }}
                     </CBadge>
                   </div>
                   <div v-if="selected.motto" class="text-muted fst-italic small mt-1">"{{ selected.motto }}"</div>
@@ -425,7 +425,7 @@
           <CRow class="g-3">
             <CCol xs="12" md="8">
               <FieldLabel required>{{ t('schools.schoolName') }}</FieldLabel>
-              <CFormInput v-model="form.name" placeholder="e.g. St. Margaret Primary School" :invalid="!!errors.name" />
+              <CFormInput v-model="form.name" :placeholder="t('ui.schools.eGStMargaretPrimary')" :invalid="!!errors.name" />
               <ErrMsg :errors="errors.name" />
             </CCol>
             <CCol xs="12" md="4">
@@ -464,7 +464,7 @@
             </CCol>
             <CCol xs="12">
               <FieldLabel>{{ t('schools.motto') }}</FieldLabel>
-              <CFormInput v-model="form.motto" placeholder="e.g. Elimu ni Ufunguo" maxlength="200" />
+              <CFormInput v-model="form.motto" :placeholder="t('ui.schools.mfanoElimuNiUfunguo')" maxlength="200" />
             </CCol>
             <CCol xs="12">
               <FieldLabel>{{ t('schools.ownerName') }}</FieldLabel>
@@ -478,7 +478,6 @@
                 </div>
                 <div>
                   <CFormInput type="file" accept="image/jpeg,image/png,image/webp" @change="onLogoChange" :invalid="!!errors.logo" />
-                  <div class="form-text">JPEG / PNG / WebP, max 2 MB</div>
                   <ErrMsg :errors="errors.logo" />
                 </div>
               </div>
@@ -544,7 +543,7 @@
       <CModalBody class="p-3">
         <div class="mb-3">
           <FieldLabel required>{{ t('schools.className') }}</FieldLabel>
-          <CFormInput v-model="classForm.name" placeholder="e.g. STANDARD ONE" :invalid="!!classErrors.name" />
+          <CFormInput v-model="classForm.name" :placeholder="t('ui.schools.eGStandardOne')" :invalid="!!classErrors.name" />
           <ErrMsg :errors="classErrors.name" />
         </div>
         <div class="mb-3">
@@ -599,20 +598,19 @@
         <CRow class="g-3">
           <CCol xs="12">
             <FieldLabel required>{{ t('common.fullName') }}</FieldLabel>
-            <CFormInput v-model="userForm.name" :placeholder="t('common.fullName')" :invalid="!!userErrors.name" />
+            <CFormInput v-model="userForm.name" :placeholder="t('common.fullName')" :invalid="!!userErrors.name" autocomplete="off" />
             <ErrMsg :errors="userErrors.name" />
           </CCol>
           <CCol xs="12">
             <FieldLabel required>{{ t('common.email') }}</FieldLabel>
-            <CFormInput type="email" v-model="userForm.email" placeholder="mtumiaji@shule.tz" :invalid="!!userErrors.email" />
+            <CFormInput type="email" v-model="userForm.email" placeholder="mtumiaji@shule.tz" :invalid="!!userErrors.email" autocomplete="off" />
             <ErrMsg :errors="userErrors.email" />
           </CCol>
           <CCol xs="12" md="6">
             <FieldLabel required>{{ t('schools.role') }}</FieldLabel>
-            <CFormSelect v-model="userForm.role" :invalid="!!userErrors.role">
-              <option value="">{{ t('common.select') }}</option>
-              <option value="owner">{{ t('schools.roles.owner') }}</option>
-              <option value="accountant">{{ t('schools.roles.accountant') }}</option>
+            <CFormSelect v-model="userForm.role" :invalid="!!userErrors.role" :disabled="loadingRoles">
+              <option value="">{{ loadingRoles ? t('exams.loading') : t('common.select') }}</option>
+              <option v-for="r in availableRoles" :key="r.value" :value="r.value">{{ r.label }}</option>
             </CFormSelect>
             <ErrMsg :errors="userErrors.role" />
           </CCol>
@@ -633,21 +631,104 @@
     </CModal>
 
     <!-- ═══════════════════════════════════════════════════════════════════════
-         DELETE CONFIRM
+         DELETE CONFIRM — danger modal with name confirmation
     ═══════════════════════════════════════════════════════════════════════════ -->
-    <CModal :visible="showDeleteConfirm" @close="showDeleteConfirm=false" size="sm">
-      <CModalHeader><CModalTitle class="text-danger">{{ t('common.confirmDelete') }}</CModalTitle></CModalHeader>
-      <CModalBody>
-        <p>{{ t('schools.confirmDeleteMsg', { name: toDelete?.name }) }}</p>
-        <p class="small text-muted mb-0">{{ t('schools.deleteNote') }}</p>
-      </CModalBody>
-      <CModalFooter>
-        <CButton color="secondary" variant="outline" @click="showDeleteConfirm=false">{{ t('common.cancel') }}</CButton>
-        <CButton color="danger" :disabled="saving" @click="doDelete" style="min-height:44px;">
-          <CSpinner v-if="saving" size="sm" class="me-1" />{{ t('common.delete') }}
-        </CButton>
-      </CModalFooter>
-    </CModal>
+    <Teleport to="body">
+      <div v-if="showDeleteConfirm" class="sp-modal-overlay" style="z-index:100000;">
+        <div class="sp-modal sp-modal--delete" role="dialog" aria-modal="true">
+          <!-- Header -->
+          <div class="sp-modal-delete-header">
+            <span class="sp-modal-delete-icon">⚠️</span>
+            <div>
+              <div class="sp-modal-delete-title">{{ t('ui.schools.thisActionCannotBeUndone') }}</div>
+              <div class="sp-modal-delete-subtitle">{{ t('ui.schools.permanentDeletionWarning') }}</div>
+            </div>
+          </div>
+
+          <!-- What will be deleted -->
+          <div class="sp-modal-delete-body">
+            <p class="sp-modal-delete-school-name">{{ toDelete?.name }}</p>
+
+            <div class="sp-modal-delete-checklist">
+              <div class="sp-modal-delete-check-item">
+                <span class="sp-check-icon sp-check-red">✕</span>
+                <span>{{ t('ui.schools.schoolRecordSlug') }} <code>{{ toDelete?.slug }}</code> {{ t('ui.schools.permanentlyRemoved') }}</span>
+              </div>
+              <div class="sp-modal-delete-check-item">
+                <span class="sp-check-icon sp-check-red">✕</span>
+                <span>{{ t('ui.schools.tenantDatabase') }} <code>tenant_{{ toDelete?.slug?.replace(/-/g, '_') }}</code> — <strong>{{ t('statusBadge.dropped') }}</strong></span>
+              </div>
+              <div class="sp-modal-delete-check-item">
+                <span class="sp-check-icon sp-check-red">✕</span>
+                <span>{{ t('ui.schools.allSchoolAdminUsersTied') }}</span>
+              </div>
+              <div class="sp-modal-delete-check-item">
+                <span class="sp-check-icon sp-check-red">✕</span>
+                <span>{{ t('ui.schools.subscriptionRecordsRemoved') }}</span>
+              </div>
+              <div v-if="toDelete?.enrollments_count > 0" class="sp-modal-delete-has-students">
+                {{ t('ui.schools.thisSchoolHas') }} <strong>{{ toDelete.enrollments_count }} {{ t('nav.students') }}</strong> {{ t('ui.schools.itWillBe') }} <strong>{{ t('ui.schools.deactivatedOnly') }}</strong>{{ t('ui.schools.notFullyPurged') }}
+              </div>
+            </div>
+
+            <div class="sp-modal-delete-confirm-label">
+              {{ t('expenseCategories.type') }} <strong>{{ toDelete?.name }}</strong> {{ t('ui.schools.toConfirm') }}
+            </div>
+            <input
+              v-model="deleteConfirmName"
+              class="sp-modal-delete-input"
+              :placeholder="toDelete?.name"
+              autocomplete="off"
+              @keydown.enter="deleteNameMatches && doDelete()"
+            />
+            <div v-if="deleteError" class="sp-modal-delete-error">{{ deleteError }}</div>
+          </div>
+
+          <!-- Footer -->
+          <div class="sp-modal-delete-footer">
+            <button class="sp-btn-cancel" @click="closeDeleteModal">{{ t('common.cancel') }}</button>
+            <button
+              class="sp-btn-purge"
+              :disabled="!deleteNameMatches || saving"
+              @click="doDelete"
+            >
+              <span v-if="saving">{{ t('ui.schools.deleting') }}</span>
+              <span v-else>{{ t('ui.schools.deletePermanently') }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         TOGGLE STATUS CONFIRM
+    ═══════════════════════════════════════════════════════════════════════════ -->
+    <Teleport to="body">
+      <div v-if="showToggleConfirm" class="sp-modal-overlay" style="z-index:100000;">
+        <div class="sp-modal sp-modal--sm" role="dialog" aria-modal="true" style="padding:28px 28px 22px;">
+          <div style="font-size:2rem; text-align:center; margin-bottom:10px;">
+            {{ toggleTarget?.is_active ? '🔴' : '🟢' }}
+          </div>
+          <div style="font-size:1.05rem; font-weight:700; text-align:center; margin-bottom:8px; color:#111;">
+            {{ toggleTarget?.is_active ? t('ui.schools.deactivateSchool') : t('ui.schools.activateSchool') }}
+          </div>
+          <div style="font-size:.9rem; color:#6b7280; text-align:center; margin-bottom:20px;">
+            <strong>{{ toggleTarget?.name }}</strong> {{ t('ui.schools.willBe') }}
+            {{ toggleTarget?.is_active ? t('ui.schools.deactivatedStaffWillLoseAccess') : t('ui.schools.reactivatedStaffWillRegainAccess') }}
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:10px;">
+            <button class="sp-btn-cancel" @click="showToggleConfirm = false">{{ t('common.cancel') }}</button>
+            <button
+              :class="toggleTarget?.is_active ? 'sp-btn-deactivate' : 'sp-btn-activate'"
+              :disabled="toggling"
+              @click="confirmToggle"
+            >
+              {{ toggling ? t('ui.schools.updating') : (toggleTarget?.is_active ? 'Deactivate' : 'Activate') }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
 
   </CContainer>
 </template>
@@ -657,6 +738,7 @@ import { ref, computed, onMounted, watch, defineComponent, h } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '@/services/api'
 import { useSchoolsStore } from '@/stores/schools'
+import { useSchoolStore } from '@/stores/school'
 
 const { t } = useI18n()
 
@@ -697,6 +779,7 @@ const ErrMsg = defineComponent({
 
 // ── Store ────────────────────────────────────────────────────────────────────
 const store = useSchoolsStore()
+const schoolStore = useSchoolStore()
 
 // ── Registration number auto-generation ──────────────────────────────────────
 function buildRegNumber(name, level) {
@@ -779,22 +862,53 @@ const editingUser   = ref(null)
 const userForm      = ref({ name: '', email: '', role: '', password: '' })
 const userErrors    = ref({})
 const userFormError = ref('')
+const availableRoles = ref([])
+const loadingRoles   = ref(false)
+
+async function loadRoles(schoolId) {
+  loadingRoles.value = true
+  try {
+    const { data } = await api.get('/users/roles', { params: { school_id: schoolId } })
+    availableRoles.value = data
+  } catch {
+    availableRoles.value = [{ value: 'accountant', label: 'Accountant' }]
+  } finally {
+    loadingRoles.value = false
+  }
+}
 const userSaving    = ref(false)
 
 // Delete state
 const showDeleteConfirm = ref(false)
 const toDelete          = ref(null)
+const deleteConfirmName = ref('')
+const deleteError       = ref('')
+const deleteNameMatches = computed(() =>
+  deleteConfirmName.value.trim().toLowerCase() === (toDelete.value?.name ?? '').toLowerCase()
+)
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 function initials(name) {
   return (name || '?').split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()
 }
 function roleColor(role) {
-  return { owner: 'danger', accountant: 'primary', parent: 'info' }[role] || 'secondary'
+  const map = {
+    superadmin: 'dark', owner: 'danger', accountant: 'primary',
+    head_teacher: 'success', headmaster: 'success',
+    academic_pri: 'warning', academic_sec: 'warning',
+    teacher_pri: 'info', teacher_sec: 'info', parent: 'light',
+  }
+  return map[role] || 'secondary'
 }
 function roleLabel(role) {
-  const map = { owner: 'schools.roles.owner', accountant: 'schools.roles.accountant', parent: 'schools.roles.parent' }
-  return map[role] ? t(map[role]) : (role || '—')
+  const map = {
+    superadmin: 'Super Admin', admin: 'School Admin / Director', accountant: 'Accountant',
+    head_teacher: 'Head Teacher', headmaster: 'Headmaster',
+    academic_pri: 'Academic Coord. (Pri)', academic_sec: 'Academic Coord. (Sec)',
+    teacher_pri: 'Class Teacher (Pri)', teacher_sec: 'Class Teacher (Sec)',
+    parent: 'Parent / Guardian',
+  }
+  return map[role] || (role || '—')
 }
 
 // ── School CRUD ───────────────────────────────────────────────────────────────
@@ -887,24 +1001,58 @@ async function submit() {
 }
 
 // ── Toggle / Delete ───────────────────────────────────────────────────────────
-async function toggle(school) {
-  try { await store.toggleStatus(school.id) } catch (e) {
+const showToggleConfirm = ref(false)
+const toggleTarget      = ref(null)
+const toggling          = ref(false)
+
+function toggle(school) {
+  toggleTarget.value    = school
+  showToggleConfirm.value = true
+}
+
+async function confirmToggle() {
+  toggling.value = true
+  try {
+    await store.toggleStatus(toggleTarget.value.id)
+    showToggleConfirm.value = false
+  } catch (e) {
     alert(e?.response?.data?.message || 'Hitilafu')
+  } finally {
+    toggling.value = false
   }
 }
 
 function confirmDelete(school) {
   toDelete.value = school
+  deleteConfirmName.value = ''
+  deleteError.value = ''
   showDeleteConfirm.value = true
 }
 
+function closeDeleteModal() {
+  showDeleteConfirm.value = false
+  deleteConfirmName.value = ''
+  deleteError.value = ''
+}
+
 async function doDelete() {
+  if (!deleteNameMatches.value) return
   saving.value = true
+  deleteError.value = ''
   try {
-    await store.deleteSchool(toDelete.value.id)
-    showDeleteConfirm.value = false
+    const deletedId = toDelete.value.id
+    await api.delete(`/schools/${deletedId}`, {
+      data: { confirm_name: deleteConfirmName.value.trim() },
+    })
+    store.schools = store.schools.filter(s => s.id !== deletedId)
+    closeDeleteModal()
+    // Always clear the deleted school from context and escape the subdomain URL
+    if (schoolStore.activeSchoolId === deletedId) {
+      schoolStore.setActive(null)
+    }
+    schoolStore.redirectToBase('/admin/schools')
   } catch (e) {
-    alert(e?.response?.data?.message || 'Hitilafu ya kufuta')
+    deleteError.value = e?.response?.data?.message || 'Hitilafu ya kufuta'
   } finally { saving.value = false }
 }
 
@@ -1041,6 +1189,7 @@ function openAddUser() {
   userErrors.value  = {}
   userFormError.value = ''
   showUserForm.value  = true
+  loadRoles(selected.value?.id)
 }
 
 function openEditUser(u) {
@@ -1049,6 +1198,7 @@ function openEditUser(u) {
   userErrors.value  = {}
   userFormError.value = ''
   showUserForm.value  = true
+  loadRoles(selected.value?.id)
 }
 
 async function submitUser() {
@@ -1099,6 +1249,43 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+/* ── Danger delete modal ──────────────────────────────────────────────────── */
+.sp-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.sp-modal { background: #fff; border-radius: 14px; width: 100%; box-shadow: 0 20px 60px rgba(0,0,0,.25); overflow: hidden; }
+.sp-modal--sm { max-width: 400px; }
+.sp-modal--delete { max-width: 480px; }
+
+.sp-modal-delete-header { display: flex; align-items: center; gap: 14px; padding: 20px 24px 16px; background: #fff5f5; border-bottom: 2px solid #fecaca; }
+.sp-modal-delete-icon { font-size: 2rem; line-height: 1; }
+.sp-modal-delete-title { font-size: 1.05rem; font-weight: 700; color: #b91c1c; }
+.sp-modal-delete-subtitle { font-size: .8rem; color: #ef4444; margin-top: 2px; }
+
+.sp-modal-delete-body { padding: 20px 24px; }
+.sp-modal-delete-school-name { font-size: 1.15rem; font-weight: 700; color: #111; margin: 0 0 14px; }
+.sp-modal-delete-checklist { background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 12px 14px; margin-bottom: 18px; display: flex; flex-direction: column; gap: 8px; }
+.sp-modal-delete-check-item { display: flex; align-items: flex-start; gap: 10px; font-size: .88rem; color: #374151; }
+.sp-check-icon { font-size: .75rem; font-weight: 900; width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; }
+.sp-check-red { background: #fee2e2; color: #dc2626; }
+.sp-modal-delete-has-students { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 6px; padding: 8px 12px; font-size: .85rem; color: #1d4ed8; margin-top: 4px; }
+
+.sp-modal-delete-confirm-label { font-size: .88rem; color: #374151; margin-bottom: 6px; }
+.sp-modal-delete-input { width: 100%; border: 2px solid #d1d5db; border-radius: 8px; padding: 9px 12px; font-size: .95rem; outline: none; transition: border-color .15s; }
+.sp-modal-delete-input:focus { border-color: #ef4444; }
+.sp-modal-delete-error { color: #dc2626; font-size: .85rem; margin-top: 8px; }
+
+.sp-modal-delete-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 16px 24px; border-top: 1px solid #f3f4f6; }
+.sp-btn-cancel { background: #f3f4f6; color: #374151; border: none; border-radius: 8px; padding: 9px 20px; font-weight: 600; cursor: pointer; }
+.sp-btn-cancel:hover { background: #e5e7eb; }
+.sp-btn-purge { background: #dc2626; color: #fff; border: none; border-radius: 8px; padding: 9px 20px; font-weight: 700; cursor: pointer; transition: background .15s; }
+.sp-btn-purge:hover:not(:disabled) { background: #b91c1c; }
+.sp-btn-purge:disabled { background: #fca5a5; cursor: not-allowed; }
+.sp-btn-deactivate { background: #f59e0b; color: #fff; border: none; border-radius: 8px; padding: 9px 20px; font-weight: 700; cursor: pointer; transition: background .15s; }
+.sp-btn-deactivate:hover:not(:disabled) { background: #d97706; }
+.sp-btn-deactivate:disabled { opacity: .6; cursor: not-allowed; }
+.sp-btn-activate { background: #16a34a; color: #fff; border: none; border-radius: 8px; padding: 9px 20px; font-weight: 700; cursor: pointer; transition: background .15s; }
+.sp-btn-activate:hover:not(:disabled) { background: #15803d; }
+.sp-btn-activate:disabled { opacity: .6; cursor: not-allowed; }
+
 .stat-card { transition: transform .15s; }
 .stat-card:hover { transform: translateY(-2px); }
 .stat-label { font-size: .7rem; text-transform: uppercase; font-weight: 600; color: #6c757d; margin-bottom: 2px; }

@@ -106,6 +106,16 @@ const formatTrendDayLabel = (date) => {
 
 const rawTrendData = computed(() => dashboard.serviceTrendData || { labels: [], datasets: [] })
 
+const metricDetails = computed(() => [
+  { id: 'trend', label: t('dashboard.seriesOverallTrend'), color: '#1e293b' },
+  { id: 'opd', label: t('dashboard.cardTotalStudents'), color: '#3b82f6' },
+  { id: 'emergency', label: t('dashboard.cardDebt'), color: '#dc3545' },
+  { id: 'consulted', label: t('dashboard.seriesPaid'), color: '#16a34a' },
+  { id: 'not_consulted', label: dashboard.isTodaySelected ? t('dashboard.cardNotPaidToday') : t('dashboard.cardUnpaid'), color: '#ec4899' },
+  { id: 'new', label: t('dashboard.cardNewStudents'), color: '#06b6d4' },
+  { id: 'followup', label: t('dashboard.cardTodayCollect'), color: '#6610f2' },
+])
+
 const normalizedTrendData = computed(() => {
   const rawData = rawTrendData.value
 
@@ -250,16 +260,6 @@ const needsScroll = computed(() => {
   return labels.length > threshold
 })
 
-const metricDetails = computed(() => [
-  { id: 'trend', label: t('dashboard.seriesOverallTrend'), color: '#1e293b' },
-  { id: 'opd', label: t('dashboard.cardTotalStudents'), color: '#3b82f6' },
-  { id: 'emergency', label: t('dashboard.cardDebt'), color: '#dc3545' },
-  { id: 'consulted', label: t('dashboard.seriesPaid'), color: '#16a34a' },
-  { id: 'not_consulted', label: dashboard.isTodaySelected ? t('dashboard.cardNotPaidToday') : t('dashboard.cardUnpaid'), color: '#ec4899' },
-  { id: 'new', label: t('dashboard.cardNewStudents'), color: '#06b6d4' },
-  { id: 'followup', label: t('dashboard.cardTodayCollect'), color: '#6610f2' },
-])
-
 // ── Top-card figures, plotted on the bar chart ─────────────────────────────
 const cardMetrics = computed(() => {
   const rs = dashboard.realStats || {}
@@ -329,7 +329,7 @@ const cardChartOptions = computed(() => ({
     },
   },
   scales: {
-    x: { grid: { display: false }, ticks: { font: { size: 12, weight: 'bold' }, color: '#334155' } },
+    x: { grid: { display: false }, ticks: { font: { size: 12, weight: 'bold' }, color: '#7c8ba1' } },
     y: {
       position: 'left',
       beginAtZero: true,
@@ -649,10 +649,10 @@ const chartOptions = computed(() => {
           </div>
           <div v-if="dashboard.remoteApiAvailable === false && dashboard.isOfflineUIReported" class="d-flex align-items-center gap-2 px-3 py-1 bg-amber-50 border border-amber-200 rounded-pill shadow-sm">
             <div class="spinner-grow spinner-grow-sm text-amber-500" role="status" style="width: 8px; height: 8px;"></div>
-            <span class="fw-bold text-amber-700" style="font-size: 11px; letter-spacing: 0.5px">RECONNECTING... (CACHED)</span>
+            <span class="fw-bold text-amber-700" style="font-size: 11px; letter-spacing: 0.5px">{{ t('ui.serviceTrendChart.reconnectingCached') }}</span>
           </div>
           <div
-            class="premium-stat-pill d-flex align-items-center shadow-sm border-primary-subtle bg-white"
+            class="premium-stat-pill d-flex align-items-center shadow-sm border-primary-subtle bg-body"
             style="scale: 0.9; margin: -5px 0"
           >
             <span
@@ -672,7 +672,7 @@ const chartOptions = computed(() => {
             class="facilities-badge shadow-sm"
             style="font-size: 11px; padding: 4px 12px"
           >
-            {{ referralData.length }} Shule
+            {{ referralData.length }} {{ t('nav.schools') }}
           </CBadge>
         </div>
       </div>
@@ -680,10 +680,10 @@ const chartOptions = computed(() => {
 
     <CCardBody class="p-0 border-0">
       <CRow class="m-0 mx-0">
-        <CCol :xl="8" :lg="12" class="p-0 border-end bg-white">
+        <CCol :xl="8" :lg="12" class="p-0 border-end bg-body">
           <div class="px-4 py-2 bg-light-subtle border-bottom">
             <div
-              class="custom-legend d-flex flex-wrap align-items-center gap-3 mb-1 p-2 bg-white rounded-4 shadow-sm border"
+              class="custom-legend d-flex flex-wrap align-items-center gap-3 mb-1 p-2 bg-body rounded-4 shadow-sm border"
             >
               <div
                 v-for="metric in cardMetrics"
@@ -704,7 +704,7 @@ const chartOptions = computed(() => {
             </div>
           </div>
 
-          <div v-if="dashboard.isSyncing" class="sync-indicator-mini" title="Background syncing in progress...">
+          <div v-if="dashboard.isSyncing" class="sync-indicator-mini" :title="t('ui.dashboardPieCharts.backgroundSyncingInProgress')">
             <div class="spinner-border spinner-border-sm text-primary" style="width: 0.8rem; height: 0.8rem;"></div>
           </div>
 
@@ -741,7 +741,7 @@ const chartOptions = computed(() => {
 
               <div
                 v-if="referralData.length > 0"
-                class="referral-table-wrapper rounded-3 border shadow-sm bg-white table-responsive"
+                class="referral-table-wrapper rounded-3 border shadow-sm bg-body table-responsive"
               >
                 <table class="table table-hover align-middle mb-0 referral-table">
                   <thead class="table-light">
@@ -763,7 +763,7 @@ const chartOptions = computed(() => {
                       </th>
                     </tr>
                   </thead>
-                  <tbody class="bg-white">
+                  <tbody class="bg-body">
                     <tr v-for="(hosp, index) in referralData" :key="hosp.name" 
                       class="referral-row" 
                       :class="[
@@ -772,7 +772,7 @@ const chartOptions = computed(() => {
                       ]"
                     >
                       <td class="py-2 position-relative">
-                        <div v-if="index === 0" class="top-badge" style="top: -2px; left: 10px;">TOP #1</div>
+                        <div v-if="index === 0" class="top-badge" style="top: -2px; left: 10px;">{{ t('ui.serviceTrendChart.top1') }}</div>
                         <div class="d-flex align-items-center gap-2">
                           <span
                             v-if="hosp.name && hosp.name.trim()"
@@ -841,7 +841,7 @@ const chartOptions = computed(() => {
                 class="d-flex flex-column align-items-center justify-content-center py-5 opacity-50"
               >
                 <CIcon :icon="cilHospital" size="xl" class="mb-2" />
-                <p class="small">Hakuna data ya ankara iliyopatikana</p>
+                <p class="small">{{ t('ui.serviceTrendChart.noInvoiceDataFound') }}</p>
               </div>
             </div>
           </div>
@@ -856,7 +856,7 @@ const chartOptions = computed(() => {
 
 .service-trends-card {
   border-radius: 24px;
-  background: white;
+  background: var(--cui-card-bg, #fff);
   position: relative;
   transition:
     transform 0.3s ease,
@@ -872,7 +872,7 @@ const chartOptions = computed(() => {
   top: 15px;
   right: 20px;
   z-index: 5;
-  background: white;
+  background: var(--cui-card-bg, #fff);
   padding: 6px;
   border-radius: 50%;
   display: flex;
@@ -1028,4 +1028,11 @@ const chartOptions = computed(() => {
   background: linear-gradient(to right, transparent, rgba(255, 255, 255, 0.8));
   pointer-events: none;
 }
+
+/* Dark mode: rows and pills use fixed light colours, so restate them for the dark theme. */
+:global([data-coreui-theme='dark']) .referral-row.even-row td { background-color: #2a3140 !important; }
+:global([data-coreui-theme='dark']) .referral-row.odd-row td { background-color: transparent !important; }
+:global([data-coreui-theme='dark']) .breakdown-pill-btn { background: #2a3140; border-color: #3b4458; }
+:global([data-coreui-theme='dark']) .breakdown-pill-btn.active { background: #1e3a5f; border-color: #3b82f6; }
+:global([data-coreui-theme='dark']) .chart-scroll-wrapper.has-scroll::after { background: linear-gradient(to right, transparent, rgba(33, 38, 49, 0.9)); }
 </style>

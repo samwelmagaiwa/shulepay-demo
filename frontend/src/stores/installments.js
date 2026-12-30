@@ -7,6 +7,7 @@ export const useInstallmentsStore = defineStore('installments', () => {
   const loading = ref(false)
   const error = ref('')
   const pagination = ref({})
+  const summary = ref({})
 
   async function fetchInstallments(params = {}) {
     loading.value = true
@@ -15,6 +16,7 @@ export const useInstallmentsStore = defineStore('installments', () => {
       const { data } = await api.get('/installments', { params })
       installments.value = data.data || data
       pagination.value = data.meta || {}
+      summary.value = data.summary || {}
     } catch (e) {
       error.value = e?.response?.data?.message || 'Hitilafu wakati wa kupakia data'
     } finally {
@@ -34,5 +36,5 @@ export const useInstallmentsStore = defineStore('installments', () => {
     return data
   }
 
-  return { installments, loading, error, pagination, fetchInstallments, createInstallment, markPaid }
+  return { installments, loading, error, pagination, summary, fetchInstallments, createInstallment, markPaid }
 })

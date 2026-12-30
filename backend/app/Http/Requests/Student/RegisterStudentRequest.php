@@ -42,7 +42,11 @@ class RegisterStudentRequest extends FormRequest
             // Set by the UI when the user confirms a flagged duplicate is a
             // genuinely different child who shares a name and birth date.
             'confirm_duplicate' => 'sometimes|boolean',
-            'school_id' => 'required|exists:schools,id',
+            // InitializeTenancy strips `school_id` from every tenant-mode request (so a
+            // controller can never accidentally filter a tenant table by it) — the
+            // service resolves it instead from the tenant's own school. Schools only
+            // ever live in the central database, qualified here for the same reason.
+            'school_id' => app()->bound('tenancy.initialized') ? 'sometimes|integer' : 'required|exists:mysql.schools,id',
             'school_class_id' => 'required|exists:school_classes,id',
             'academic_year_id' => 'required|exists:academic_years,id',
             'term_id' => 'required|exists:terms,id',

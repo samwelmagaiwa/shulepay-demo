@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class State extends Model
 {
+    protected $connection = 'mysql'; // central DB — Tanzania locations
+
     use HasFactory;
 
     protected $fillable = ['name', 'country_code'];

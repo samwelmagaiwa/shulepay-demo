@@ -1,4 +1,4 @@
-FROM php:8.2-fpm-alpine
+FROM php:8.5.12-fpm-alpine
 
 # System dependencies
 RUN apk add --no-cache \
@@ -9,24 +9,20 @@ RUN apk add --no-cache \
     libwebp-dev \
     freetype-dev \
     libzip-dev \
-    oniguruma-dev \
     icu-dev \
+    icu-libs \
+    oniguruma-dev \
     mysql-client \
     nginx \
     supervisor
 
 # PHP extensions
+# bcmath is core in PHP 8.4+ — no separate install needed
+RUN docker-php-ext-install pdo_mysql mbstring exif pcntl
 RUN docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
- && docker-php-ext-install -j$(nproc) \
-    pdo_mysql \
-    mbstring \
-    exif \
-    pcntl \
-    bcmath \
-    gd \
-    zip \
-    intl \
-    opcache
+ && docker-php-ext-install gd
+RUN docker-php-ext-install zip intl
+# opcache is a built-in in PHP 8.5 — no install or enable step needed
 
 # Composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
@@ -35,7 +31,7 @@ WORKDIR /var/www/html
 
 # Install PHP dependencies
 COPY composer.json composer.lock ./
-RUN composer install --no-dev --optimize-autoloader --no-interaction --no-scripts
+RUN composer install --no-dev --optimize-autoloader --no-interaction --no-scripts --ignore-platform-req=php*
 
 # Copy application
 COPY . .
@@ -53,6 +49,8 @@ RUN rm -rf /var/www/html/public/storage \
 # Copy configs
 COPY docker/supervisord.conf /etc/supervisord.conf
 COPY docker/nginx.conf /etc/nginx/http.d/default.conf
+COPY docker/php-security.ini /usr/local/etc/php/conf.d/99-security.ini
+COPY docker/php-fpm-security.conf /usr/local/etc/php-fpm.d/zz-security.conf
 COPY docker/start.sh /start.sh
 RUN chmod +x /start.sh
 

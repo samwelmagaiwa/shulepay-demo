@@ -14,12 +14,12 @@
             <CCol xs="12" sm="4" md="3">
               <CFormSelect v-model="filters.action" @update:modelValue="load" style="min-height:44px;">
                 <option value="">{{ t('audit.filters.allActions') }}</option>
-                <option value="create">Kuunda</option>
-                <option value="update">Kubadilisha</option>
-                <option value="delete">Kufuta</option>
-                <option value="login">Kuingia</option>
-                <option value="logout">Kutoka</option>
-                <option value="payment">Malipo</option>
+                <option value="create">{{ t('ui.auditLog.create') }}</option>
+                <option value="update">{{ t('ui.auditLog.update') }}</option>
+                <option value="delete">{{ t('ui.auditLog.delete') }}</option>
+                <option value="login">{{ t('ui.auditLog.login') }}</option>
+                <option value="logout">{{ t('reports.from') }}</option>
+                <option value="payment">{{ t('nav.payments') }}</option>
               </CFormSelect>
             </CCol>
             <CCol xs="12" sm="6" md="3">

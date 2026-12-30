@@ -1,13 +1,15 @@
-<script setup>
+﻿<script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
+import { useSchoolStore } from '@/stores/school'
 import { ROLES, getRoleLabel, getRoleIcon, getRoleBadgeColor, getRolesForLevel } from '@/utils/roles'
 
 const { t } = useI18n()
 const auth = useAuthStore()
+const schoolStore = useSchoolStore()
 const router = useRouter()
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -30,16 +32,22 @@ function resetForm() {
   return { name: '', email: '', phone: '', role: '', school_id: '' }
 }
 
-// ── Role definitions (from central registry) ──────────────────────────────────
-const ALL_ROLES = ROLES.filter(r => !['parent', 'superadmin', 'teacher'].includes(r.value))
+// ── Role definitions filtered by the current active school's level ────────────
+// Universal roles (admin, accountant) appear for all schools.
+// Level-specific roles only appear when the school matches.
+const ALL_ROLES = computed(() => {
+  const level = schoolStore.activeSchool?.level ?? null
+  if (!level) return ROLES.filter(r => !['parent', 'superadmin'].includes(r.value))
+  return getRolesForLevel(level)
+})
 
-// ── Available roles based on selected school level ────────────────────────────
+// ── Available roles for the Add/Edit form (based on the school chosen in form) ─
 const selectedSchool = computed(() =>
   schools.value.find(s => s.id == (form.value.school_id || auth.user?.school_id))
 )
 
 const availableRoles = computed(() => {
-  const level = selectedSchool.value?.level ?? 'primary'
+  const level = selectedSchool.value?.level ?? schoolStore.activeSchool?.level ?? 'primary'
   return getRolesForLevel(level)
 })
 
@@ -68,7 +76,9 @@ const roleLabel      = getRoleLabel
 const roleIcon       = getRoleIcon
 const roleBadgeColor = getRoleBadgeColor
 function schoolName(schoolId) {
-  return schools.value.find(s => s.id == schoolId)?.name ?? '—'
+  // Tenant DB users have no school_id column — they belong to the active school.
+  const id = schoolId ?? schoolStore.activeSchoolId
+  return schools.value.find(s => s.id == id)?.name ?? '—'
 }
 
 // ── Data loading ──────────────────────────────────────────────────────────────
@@ -95,7 +105,8 @@ onMounted(fetchData)
 function openCreate() {
   editTarget.value = null
   form.value       = resetForm()
-  form.value.school_id = auth.user?.school_id ?? ''
+  // Tenant users have no school_id column — fall back to the active school
+  form.value.school_id = auth.user?.school_id ?? schoolStore.activeSchoolId ?? ''
   formError.value  = ''
   showForm.value   = true
 }
@@ -107,7 +118,7 @@ function openEdit(user) {
     email:     user.email,
     phone:     user.phone ?? '',
     role:      user.roles?.[0]?.name ?? '',
-    school_id: user.school_id ?? '',
+    school_id: user.school_id ?? schoolStore.activeSchoolId ?? '',
   }
   formError.value = ''
   showForm.value  = true
@@ -147,17 +158,22 @@ const accessTarget     = ref(null)   // the User object being managed
 const accessData       = ref(null)   // { primary_school_id, has_multi_school, accessible_schools }
 const accessLoading    = ref(false)
 const accessSaving     = ref(false)
+const accessError      = ref('')
 const grantSchoolId    = ref('')
 
 async function openAccess(user) {
-  accessTarget.value  = user
+  accessTarget.value    = user
   showAccessModal.value = true
-  accessLoading.value = true
-  accessData.value    = null
-  grantSchoolId.value = ''
+  accessLoading.value   = true
+  accessData.value      = null
+  accessError.value     = ''
+  grantSchoolId.value   = ''
   try {
     const { data } = await api.get(`/user-school-access/${user.id}`)
-    accessData.value = data
+    accessData.value  = data
+    // Auto-select the first grantable school so the user doesn't have to
+    // manually touch the dropdown before clicking Grant.
+    grantSchoolId.value = grantableSchools.value[0]?.id ?? ''
   } finally {
     accessLoading.value = false
   }
@@ -165,30 +181,33 @@ async function openAccess(user) {
 
 async function grantAccess() {
   if (!grantSchoolId.value) return
+  accessError.value  = ''
   accessSaving.value = true
   try {
     const { data } = await api.post('/user-school-access', {
-      user_id: accessTarget.value.id,
-      school_id: grantSchoolId.value,
+      user_id:   accessTarget.value.id,
+      school_id: Number(grantSchoolId.value),
     })
-    accessData.value = { ...accessData.value, ...data }
-    grantSchoolId.value = ''
+    accessData.value    = { ...accessData.value, ...data }
+    grantSchoolId.value = grantableSchools.value[0]?.id ?? ''
     await fetchData()
   } catch (e) {
-    alert(e?.response?.data?.message || 'Hitilafu wakati wa kutoa ruhusa')
+    accessError.value = e?.response?.data?.message || 'Hitilafu wakati wa kutoa ruhusa'
   } finally {
     accessSaving.value = false
   }
 }
 
 async function revokeAccess(schoolId) {
+  accessError.value  = ''
   accessSaving.value = true
   try {
     const { data } = await api.delete(`/user-school-access/${accessTarget.value.id}/${schoolId}`)
-    accessData.value = { ...accessData.value, ...data }
+    accessData.value    = { ...accessData.value, ...data }
+    grantSchoolId.value = grantableSchools.value[0]?.id ?? ''
     await fetchData()
   } catch (e) {
-    alert(e?.response?.data?.message || 'Hitilafu wakati wa kuondoa ruhusa')
+    accessError.value = e?.response?.data?.message || 'Hitilafu wakati wa kuondoa ruhusa'
   } finally {
     accessSaving.value = false
   }
@@ -367,8 +386,7 @@ async function deleteUser() {
           </CCol>
           <CCol v-if="!editTarget" md="6">
             <CFormLabel class="fw-semibold">{{ t('staff.password') }}</CFormLabel>
-            <CFormInput value="SCHOOL" type="text" readonly class="bg-light text-muted fw-bold" />
-            <div class="text-muted small mt-1">{{ t('staff.passwordDefault') }}</div>
+            <CFormInput value="SHULEPAY" type="text" readonly class="bg-light text-muted fw-bold" />
           </CCol>
           <CCol md="12">
             <CFormLabel class="fw-semibold">{{ t('staff.role') }} <span class="text-danger">*</span></CFormLabel>
@@ -408,6 +426,9 @@ async function deleteUser() {
         <CModalTitle>🏫 {{ t('staff.manageAccess') }} — {{ accessTarget?.name }}</CModalTitle>
       </CModalHeader>
       <CModalBody>
+        <CAlert v-if="accessError" color="danger" dismissible class="mb-3" @close="accessError=''">
+          {{ accessError }}
+        </CAlert>
         <div v-if="accessLoading" class="text-center py-4"><CSpinner /></div>
         <template v-else-if="accessData">
           <!-- Primary school (always, cannot revoke) -->

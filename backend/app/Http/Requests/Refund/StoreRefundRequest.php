@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Refund;
 
+use App\Support\Tenant;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreRefundRequest extends FormRequest
@@ -13,12 +14,14 @@ class StoreRefundRequest extends FormRequest
 
     public function rules(): array
     {
+        // A tenant database already belongs to one school — its invoices table has
+        // no school_id column to scope the existence check by.
         $schoolId = $this->user()?->school_id;
 
         return [
             'invoice_id' => [
                 'required', 'integer',
-                "exists:invoices,id,school_id,{$schoolId}",
+                Tenant::active() ? 'exists:invoices,id' : "exists:invoices,id,school_id,{$schoolId}",
             ],
             'amount_cents' => ['required', 'integer', 'min:1'],
             'reason' => ['required', 'string', 'max:255'],

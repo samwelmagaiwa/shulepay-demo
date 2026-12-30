@@ -1,17 +1,4 @@
 import {
-  cibFacebook,
-  cibTwitter,
-  cibLinkedin,
-  cibGoogle,
-  cibCcMastercard,
-  cibCcVisa,
-  cibCcStripe,
-  cibCcPaypal,
-  cibCcApplePay,
-  cibCcAmex,
-} from '@coreui/icons'
-import { cifUs, cifBr, cifIn, cifFr, cifEs, cifPl } from '@coreui/icons'
-import {
   cilArrowBottom,
   cilArrowTop,
   cilOptions,
@@ -153,25 +140,5 @@ export const iconsSet = Object.assign(
     cilPaperclip,
     cilDescription,
     cilEyedropper,
-  },
-  {
-    cifUs,
-    cifBr,
-    cifIn,
-    cifFr,
-    cifEs,
-    cifPl,
-  },
-  {
-    cibFacebook,
-    cibTwitter,
-    cibLinkedin,
-    cibGoogle,
-    cibCcMastercard,
-    cibCcVisa,
-    cibCcStripe,
-    cibCcPaypal,
-    cibCcApplePay,
-    cibCcAmex,
   },
 )

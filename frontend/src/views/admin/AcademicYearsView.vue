@@ -4,8 +4,10 @@ import { useI18n } from 'vue-i18n'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useSchoolStore } from '@/stores/school'
+import { useExamFlow } from '@/stores/examFlow'
 
 const { t } = useI18n()
+const { afterSetupStep } = useExamFlow()
 const auth = useAuthStore()
 const schoolStore = useSchoolStore()
 
@@ -86,6 +88,7 @@ async function save() {
     const payload = { ...form.value }
     if (!isSuperAdmin.value) payload.school_id = schoolStore.activeSchoolId
 
+    const wasNew = !editTarget.value
     if (editTarget.value) {
       await api.put(`/academic-years/${editTarget.value.id}`, payload)
     } else {
@@ -93,6 +96,7 @@ async function save() {
     }
     showForm.value = false
     await load()
+    if (wasNew) afterSetupStep('academic_year')
   } catch (e) {
     formError.value = e?.response?.data?.message || t('common.saveFailed')
     if (e?.response?.data?.errors) {
@@ -149,7 +153,6 @@ function fmtDate(d) {
     <div v-else-if="!years.length" class="text-center py-5">
       <div style="font-size:3rem;">📅</div>
       <h5 class="mt-3">{{ t('academicYears.empty') }}</h5>
-      <p class="text-muted">{{ t('academicYears.emptyHint') }}</p>
       <CButton color="success" @click="openCreate">+ {{ t('academicYears.addFirst') }}</CButton>
     </div>
 
@@ -235,7 +238,6 @@ function fmtDate(d) {
         <div class="mb-3">
           <label class="form-label fw-semibold">{{ t('academicYears.yearName') }} <span class="text-danger">*</span></label>
           <CFormInput v-model="form.name" :placeholder="t('academicYears.yearNamePlaceholder')" />
-          <div class="form-text">{{ t('academicYears.yearNameHint') }}</div>
         </div>
 
         <!-- Dates -->
@@ -258,7 +260,6 @@ function fmtDate(d) {
             <label for="isCurrentSwitch" class="fw-semibold mb-0" style="cursor:pointer;">
               {{ t('academicYears.isCurrent') }}
             </label>
-            <div class="text-muted" style="font-size:.75rem;">{{ t('academicYears.isCurrentHint') }}</div>
           </div>
         </div>
       </CModalBody>

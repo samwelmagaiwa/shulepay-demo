@@ -7,6 +7,7 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Services\Sms\SmsService;
 use App\Services\Sms\SmsTemplates;
+use App\Support\Tenant;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -22,7 +23,7 @@ class PaymentProcessor
         return DB::transaction(function () use ($invoice, $data) {
             $receipt = $this->receiptService->issue($invoice->student_id);
 
-            $payment = Payment::withoutGlobalScope('school')->create([
+            $payment = Payment::withoutGlobalScope('school')->create(Tenant::stripSchoolId([
                 'invoice_id' => $invoice->id,
                 'student_id' => $invoice->student_id,
                 'school_id' => $invoice->school_id,
@@ -31,9 +32,11 @@ class PaymentProcessor
                 'method' => $data['method'],
                 'reference_number' => $data['reference_number'] ?? null,
                 'paid_at' => $data['paid_at'] ?? now(),
-                'recorded_by' => auth()->id(),
+                // A superadmin's id is real, but only centrally — it does not exist in
+                // this school's own users table, so it cannot be recorded here.
+                'recorded_by' => Tenant::actorId(),
                 'notes' => $data['notes'] ?? null,
-            ]);
+            ]));
 
             $invoice->syncStatus();
 

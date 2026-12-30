@@ -44,5 +44,10 @@ export const useBudgetsStore = defineStore('budgets', () => {
     await api.delete(`/budgets/${id}`)
   }
 
-  return { budgets, loading, error, fetchBudgets, createBudget, updateBudget, activateBudget, closeBudget, deleteBudget }
+  async function deleteLine(budgetId, itemId) {
+    const { data } = await api.delete(`/budgets/${budgetId}/items/${itemId}`)
+    return data
+  }
+
+  return { budgets, loading, error, fetchBudgets, createBudget, updateBudget, activateBudget, closeBudget, deleteBudget, deleteLine }
 })

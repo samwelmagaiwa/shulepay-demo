@@ -9,6 +9,8 @@ use App\Models\School;
 use App\Models\User;
 use App\Services\Sms\SmsService;
 use App\Services\Sms\SmsTemplates;
+use App\Services\TenancyManager;
+use App\Support\Tenant;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
@@ -19,17 +21,33 @@ class SendWeeklyReport extends Command
 
     protected $description = 'Generate and dispatch weekly fee-collections summary for every school';
 
-    public function handle(): int
+    public function handle(TenancyManager $tenancy): int
     {
         $from = now()->subDays(7)->startOfDay();
         $to = now()->endOfDay();
 
         $schools = School::where('is_active', true)->get();
 
-        $this->info("Generating weekly reports for {$schools->count()} school(s) ({$from->toDateString()} – {$to->toDateString()})");
+        $this->info("Generating weekly reports for {$schools->count()} school(s) ({$from->toDateString()} -- {$to->toDateString()})");
 
         foreach ($schools as $school) {
-            $this->processSchool($school, $from, $to);
+            // A provisioned school's payments and invoices live in its own tenant
+            // database, invisible to the central connection this command otherwise
+            // runs on — without switching, every provisioned school silently
+            // reported zero payments and zero pending invoices every week.
+            try {
+                if ($school->is_provisioned) {
+                    $tenancy->initialize($school);
+                }
+                $this->processSchool($school, $from, $to);
+            } catch (\Throwable $e) {
+                Log::warning('[reports:weekly] '.$school->name.': '.$e->getMessage());
+                $this->warn("  [{$school->name}] skipped: {$e->getMessage()}");
+            } finally {
+                if ($school->is_provisioned) {
+                    $tenancy->end();
+                }
+            }
         }
 
         $this->info('Weekly reports complete.');
@@ -39,9 +57,11 @@ class SendWeeklyReport extends Command
 
     private function processSchool(School $school, Carbon $from, Carbon $to): void
     {
-        // Aggregate payments for this school in the past 7 days
+        // Aggregate payments for this school in the past 7 days. In tenant mode
+        // the connection already is this one school, so the filter is dropped —
+        // payments/invoices there carry no school_id column to filter on.
         $payments = Payment::allSchools()
-            ->where('school_id', $school->id)
+            ->when(! Tenant::active(), fn ($q) => $q->where('school_id', $school->id))
             ->whereBetween('paid_at', [$from, $to])
             ->selectRaw('COUNT(*) as count, SUM(amount_cents) as total_cents')
             ->first();
@@ -51,7 +71,7 @@ class SendWeeklyReport extends Command
 
         // Aggregate pending (unpaid / partial) invoices
         $pendingCents = (int) Invoice::allSchools()
-            ->where('school_id', $school->id)
+            ->when(! Tenant::active(), fn ($q) => $q->where('school_id', $school->id))
             ->whereIn('status', ['unpaid', 'partial'])
             ->sum('total_amount_cents');
 
@@ -81,15 +101,18 @@ class SendWeeklyReport extends Command
         $message = SmsTemplates::weeklySummary($school->name, $totalCents, $pendingCents, $count);
 
         try {
-            $owner = User::where('school_id', $school->id)
-                ->whereHas('roles', fn ($q) => $q->where('name', 'owner'))
+            // The owner account always lives centrally, regardless of which
+            // connection the payment/invoice aggregation above just ran against.
+            $owner = User::on('mysql')
+                ->where('school_id', $school->id)
+                ->whereHas('roles', fn ($q) => $q->where('name', 'admin'))
                 ->first();
 
             if ($owner?->phone) {
-                app(SmsService::class)->sendTemplate($owner->phone, $message);
+                app(SmsService::class)->platform()->sendTemplate($owner->phone, $message);
                 $this->line("  [{$school->name}] SMS sent to owner ({$owner->phone})");
             } else {
-                $this->line("  [{$school->name}] No owner phone found — SMS skipped");
+                $this->line("  [{$school->name}] No owner phone found -- SMS skipped");
                 Log::channel('daily')->info('[reports:weekly] No owner phone', ['school' => $school->name]);
             }
         } catch (\Throwable $e) {

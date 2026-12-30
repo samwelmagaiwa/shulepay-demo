@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ app()->getLocale() }}">
 <head>
     <meta charset="UTF-8">
-    <title>Clearance Certificate</title>
+    <title>{{ __('pdf.clearance.page_title') }}</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -243,34 +243,29 @@
                             @if($school?->website) &bull; {{ $school->website }}@endif
                         </div>
                         @if($school?->registration_number)
-                            <div style="font-size:7.5pt; color:#888; margin-top:2px;">Reg. No: {{ $school->registration_number }}</div>
+                            <div style="font-size:7.5pt; color:#888; margin-top:2px;">{{ __('pdf.clearance.reg_no', ['number' => $school->registration_number]) }}</div>
                         @endif
                         @if($school?->established_year)
-                            <div style="font-size:7.5pt; color:#888;">Est. {{ $school->established_year }}</div>
+                            <div style="font-size:7.5pt; color:#888;">{{ __('pdf.clearance.established', ['year' => $school->established_year]) }}</div>
                         @endif
                     </td>
                     {{-- Mirror logo space for balance --}}
                     <td style="width:22mm; border:none;"></td>
                 </tr>
             </table>
-            <div class="doc-title">Clearance Certificate</div>
-            <div class="doc-subtitle">Cheti cha Usafi wa Madeni &mdash; Fee Clearance</div>
+            <div class="doc-title">{{ __('pdf.clearance.title') }}</div>
+            <div class="doc-subtitle">{{ __('pdf.clearance.subtitle') }}</div>
         </div>
 
         {{-- Ref --}}
         <div class="ref-line">
-            Ref: CLR-{{ $student->id }}-{{ $academicYear->id }}-{{ $issuedAt->format('Ymd') }}
-            &nbsp;&bull;&nbsp; Date: {{ $issuedAt->format('d F Y') }}
+            {{ __('pdf.clearance.ref', ['ref' => 'CLR-'.$student->id.'-'.$academicYear->id.'-'.$issuedAt->format('Ymd')]) }}
+            &nbsp;&bull;&nbsp; {{ __('pdf.clearance.date', ['date' => $issuedAt->translatedFormat('d F Y')]) }}
         </div>
 
         {{-- Intro --}}
         <div class="intro">
-            This is to certify that the student whose particulars appear below has <strong>settled all school fees
-            in full</strong> for the academic year indicated, and carries no outstanding financial obligation on
-            the records of <strong>{{ $school?->name ?? 'this school' }}</strong>.
-            <br>
-            <em>Hii ni kuthibitisha kwamba mwanafunzi aliyetajwa hapa chini amefanya malipo yote ya shule kwa
-            mwaka wa masomo ulioonyeshwa na hana deni lolote katika vitabu vya mahesabu ya shule.</em>
+            {!! __('pdf.clearance.intro', ['school' => e($school?->name ?? __('pdf.clearance.this_school'))]) !!}
         </div>
 
         {{-- Student details: passport photo + table --}}
@@ -278,34 +273,34 @@
             <tr>
                 <td class="photo-cell">
                     <div class="photo-box">
-                        Passport<br>Photo
+                        {!! __('pdf.clearance.photo') !!}
                     </div>
                 </td>
                 <td class="details-cell">
                     <table class="details-table">
                         <tr>
-                            <td class="lbl">Full Name / Jina Kamili</td>
+                            <td class="lbl">{{ __('pdf.clearance.full_name') }}</td>
                             <td>{{ $student->fullName() }}</td>
                         </tr>
                         <tr>
-                            <td class="lbl">Admission No. / Nambari ya Usajili</td>
-                            <td>{{ $enrollment?->admission_number ?? '&mdash;' }}</td>
+                            <td class="lbl">{{ __('pdf.clearance.admission_no') }}</td>
+                            <td>{{ $enrollment?->admission_number ?? '—' }}</td>
                         </tr>
                         <tr>
-                            <td class="lbl">Class / Darasa</td>
-                            <td>{{ $enrollment?->schoolClass?->name ?? '&mdash;' }}</td>
+                            <td class="lbl">{{ __('pdf.clearance.class') }}</td>
+                            <td>{{ $enrollment?->schoolClass?->name ?? '—' }}</td>
                         </tr>
                         <tr>
-                            <td class="lbl">Academic Year / Mwaka wa Masomo</td>
+                            <td class="lbl">{{ __('pdf.clearance.academic_year') }}</td>
                             <td>{{ $academicYear->name ?? $academicYear->year ?? $academicYear->id }}</td>
                         </tr>
                         <tr>
-                            <td class="lbl">Gender / Jinsia</td>
-                            <td>{{ ucfirst($student->gender ?? '&mdash;') }}</td>
+                            <td class="lbl">{{ __('pdf.clearance.gender') }}</td>
+                            <td>{{ $student->gender ? \App\Support\Trans::value('gender', $student->gender) : '—' }}</td>
                         </tr>
                         <tr>
-                            <td class="lbl">Date of Birth / Tarehe ya Kuzaliwa</td>
-                            <td>{{ $student->date_of_birth?->format('d/m/Y') ?? '&mdash;' }}</td>
+                            <td class="lbl">{{ __('pdf.clearance.date_of_birth') }}</td>
+                            <td>{{ $student->date_of_birth?->format('d/m/Y') ?? '—' }}</td>
                         </tr>
                     </table>
                 </td>
@@ -316,15 +311,10 @@
 
         {{-- Footer note (italic) --}}
         <div class="footer-note">
-            <em>This certificate is issued solely for the purpose of confirming fee clearance. It does not
-            constitute proof of academic completion, good conduct, or any other matter. It is valid only when
-            bearing the official school stamp and an authorised signature.</em>
-            <br>
-            <em>Cheti hiki kimetolewa kwa madhumuni ya kuthibitisha usafi wa madeni ya shule peke yake. Halali tu
-            ikiwa ina muhuri rasmi wa shule na saini ya mwenye mamlaka.</em>
+            <em>{{ __('pdf.clearance.footer_note') }}</em>
             <br><br>
-            <em>Issued by / Imetolewa na: <strong style="font-style:normal;">{{ $issuedBy?->name ?? 'System' }}</strong>
-            &nbsp;&bull;&nbsp; {{ $issuedAt->format('d F Y, H:i') }}</em>
+            <em>{{ __('pdf.clearance.issued_by') }}: <strong style="font-style:normal;">{{ $issuedBy?->name ?? __('pdf.clearance.system') }}</strong>
+            &nbsp;&bull;&nbsp; {{ $issuedAt->translatedFormat('d F Y, H:i') }}</em>
         </div>
 
         {{-- Signatures --}}
@@ -332,17 +322,17 @@
             <tr>
                 <td style="width:38%;">
                     <div class="sig-block">
-                        <div class="sig-label">Accountant / Mhasibu</div>
-                        <div class="sig-sub">Signature &amp; Date: _______________</div>
+                        <div class="sig-label">{{ __('pdf.clearance.accountant') }}</div>
+                        <div class="sig-sub">{{ __('pdf.clearance.signature_date') }}</div>
                     </div>
                 </td>
                 <td style="width:24%; text-align:center; vertical-align:bottom; padding-bottom:4px;">
-                    <div class="stamp-box">Official<br>Stamp</div>
+                    <div class="stamp-box">{!! __('pdf.clearance.stamp') !!}</div>
                 </td>
                 <td style="width:38%; text-align:right;">
                     <div class="sig-block">
-                        <div class="sig-label">Principal / Mkuu wa Shule</div>
-                        <div class="sig-sub">Signature &amp; Date: _______________</div>
+                        <div class="sig-label">{{ __('pdf.clearance.principal') }}</div>
+                        <div class="sig-sub">{{ __('pdf.clearance.signature_date') }}</div>
                     </div>
                 </td>
             </tr>
@@ -350,8 +340,7 @@
 
         {{-- Watermark --}}
         <div class="watermark">
-            Generated digitally by ShulePay &bull; {{ $issuedAt->format('Y') }} &bull;
-            This document is system-verified and does not require a handwritten copy number.
+            {{ __('pdf.clearance.watermark', ['year' => $issuedAt->format('Y')]) }}
         </div>
 
     </div>

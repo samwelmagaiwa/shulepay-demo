@@ -22,7 +22,7 @@ class EnsureDashboardUnlocked
 
         if ($user && DashboardPrivacy::isLocked($user)) {
             return response()->json([
-                'message' => 'Takwimu za fedha zimefungwa. Fungua kwa msimbo wako kwanza.',
+                'message' => __('messages.financial_figures_are_locked_unlock_with_your'),
                 'locked' => true,
             ], 423);
         }

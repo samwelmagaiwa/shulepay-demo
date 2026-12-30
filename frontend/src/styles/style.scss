@@ -107,13 +107,18 @@ body {
 
 // Stat Cards (Beds, Discharges, Attendance)
 .stat-card {
-  background: var(--cui-card-bg, #fff);
+  // --cui-card-bg only exists inside .card, so use the body background outside one.
+  background: var(--cui-body-bg, #fff);
   border-radius: 16px;
   padding: 1.25rem;
   height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+}
+
+[data-coreui-theme='dark'] .stat-card {
+  background: #2a3140;
 }
 
 .premium-shadow {

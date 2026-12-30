@@ -12,6 +12,7 @@ use App\Models\Student;
 use App\Models\Term;
 use App\Services\Billing\InvoiceGenerator;
 use App\Support\NameSearch;
+use App\Support\Tenant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -34,7 +35,7 @@ class InvoiceController extends Controller
             'lines', 'payments.receipt',
         ]);
 
-        if ($request->filled('school_id') && (int) $request->school_id !== 0) {
+        if (! Tenant::active() && $request->filled('school_id') && (int) $request->school_id !== 0) {
             $query->where('school_id', $request->school_id);
         }
 
@@ -138,7 +139,7 @@ class InvoiceController extends Controller
         $invoices = Invoice::withoutGlobalScope('school')
             ->whereHas('student', fn ($q) => $q->onlyTrashed())
             ->when(
-                $request->filled('school_id') && (int) $request->school_id !== 0,
+                ! Tenant::active() && $request->filled('school_id') && (int) $request->school_id !== 0,
                 fn ($q) => $q->where('school_id', $request->school_id)
             )
             ->with(['term:id,name', 'payments'])
@@ -239,7 +240,7 @@ class InvoiceController extends Controller
         // must never be.
         if (! auth()->user()?->isSuperAdmin()
             && auth()->user()?->getAllPermissions()->contains('name', 'invoices.edit_restricted')) {
-            abort(403, 'Editing invoices is restricted for your role.');
+            abort(403, __('messages.editing_invoices_is_restricted_for_your_role'));
         }
 
         $data = $request->validate([
@@ -311,7 +312,8 @@ class InvoiceController extends Controller
         if ($request->filled('student_id')) {
             $count = 1;
         } else {
-            $count = Enrollment::where('school_id', $year->school_id)
+            $count = Enrollment::query()
+                ->when(! Tenant::active(), fn ($q) => $q->where('school_id', $year->school_id))
                 ->where('status', 'active')
                 ->count();
         }

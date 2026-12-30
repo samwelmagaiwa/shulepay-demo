@@ -1,6 +1,13 @@
 # Root env (contains secrets)
 .env
 
+# Deploy runtime files (written by deploy.sh — never commit these)
+deploy.log
+.previous_tag
+
+# Local DB dumps
+*.sql
+
 # OS
 .DS_Store
 Thumbs.db

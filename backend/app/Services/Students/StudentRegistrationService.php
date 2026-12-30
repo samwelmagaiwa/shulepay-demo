@@ -14,6 +14,7 @@ use App\Services\AuditLogger;
 use App\Services\Payments\ReceiptService;
 use App\Services\Sms\SmsService;
 use App\Services\Sms\SmsTemplates;
+use App\Support\Tenant;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -24,6 +25,13 @@ class StudentRegistrationService
 {
     public function register(array $data, ?UploadedFile $photo = null): Student
     {
+        // InitializeTenancy strips `school_id` from every tenant-mode request (so a
+        // controller can never accidentally filter a tenant table by it) — resolved
+        // here instead, from the one school the tenant connection already belongs to.
+        if (Tenant::active()) {
+            $data['school_id'] = Tenant::school()?->id;
+        }
+
         return DB::transaction(function () use ($data, $photo) {
 
             // 0. Idempotency guard: if an identical student (same name + DOB, same school)
@@ -33,7 +41,7 @@ class StudentRegistrationService
             $duplicate = Student::where('first_name', $data['first_name'])
                 ->where('last_name', $data['last_name'])
                 ->where('date_of_birth', $data['date_of_birth'])
-                ->whereHas('enrollments', fn ($q) => $q->where('school_id', $data['school_id']))
+                ->whereHas('enrollments', fn ($q) => $q->when(! Tenant::active(), fn ($eq) => $eq->where('school_id', $data['school_id'])))
                 ->where('created_at', '>=', now()->subSeconds(30))
                 ->first();
 
@@ -79,7 +87,7 @@ class StudentRegistrationService
             ]);
 
             // 4. Create enrollment
-            $student->enrollments()->create([
+            $student->enrollments()->create(Tenant::stripSchoolId([
                 'school_id' => $data['school_id'],
                 'school_class_id' => $data['school_class_id'],
                 'academic_year_id' => $data['academic_year_id'],
@@ -88,7 +96,7 @@ class StudentRegistrationService
                 'admitted_at' => $data['enrollment_date'] ?? now()->toDateString(),
                 'previous_school' => $data['previous_school'] ?? null,
                 'status' => 'active',
-            ]);
+            ]));
 
             // 5. Save identifications
             if (! empty($data['identifications'])) {
@@ -232,9 +240,17 @@ class StudentRegistrationService
         //
         // When no phone is provided, fall back to a unique placeholder e-mail so
         // the users table unique constraint is still satisfied.
+        // Build a human-readable fallback email: firstname@guardian.com (+ numeric suffix for uniqueness).
+        $baseName = strtolower(preg_replace('/\s+/', '', $this->firstName($gData['full_name'])));
+        $candidate = $baseName.'@guardian.com';
+        $suffix = 1;
+        while (User::where('email', $candidate)->exists()) {
+            $candidate = $baseName.$suffix.'@guardian.com';
+            $suffix++;
+        }
         $fallbackEmail = $gData['phone']
             ? $gData['phone'].'@guardian.local'
-            : Str::uuid().'@guardian.local';
+            : $candidate;
 
         $user = User::create([
             'name' => $gData['full_name'],
@@ -309,14 +325,14 @@ class StudentRegistrationService
             if (
                 Invoice::withoutGlobalScope('school')
                     ->where('student_id', $student->id)
-                    ->where('school_id', $schoolId)
+                    ->when(! Tenant::active(), fn ($q) => $q->where('school_id', $schoolId))
                     ->where('term_id', $termId)
                     ->exists()
             ) {
                 continue;
             }
 
-            $invoice = Invoice::withoutGlobalScope('school')->create([
+            $invoice = Invoice::withoutGlobalScope('school')->create(Tenant::stripSchoolId([
                 'student_id' => $student->id,
                 'school_id' => $schoolId,
                 'term_id' => $termId,
@@ -328,8 +344,8 @@ class StudentRegistrationService
                 'status' => 'unpaid',
                 'due_date' => null,
                 'generated_at' => now(),
-                'generated_by' => auth()->id(),
-            ]);
+                'generated_by' => Tenant::actorId(),
+            ]));
 
             $invoice->lines()->create([
                 'fee_item_id' => null,
@@ -351,7 +367,7 @@ class StudentRegistrationService
                 }
                 $amountCents = min($amountCents, $cap);
 
-                Payment::create([
+                Payment::create(Tenant::stripSchoolId([
                     'invoice_id' => $invoice->id,
                     'student_id' => $student->id,
                     'school_id' => $schoolId,
@@ -362,9 +378,9 @@ class StudentRegistrationService
                     'method' => $p['method'] ?? 'cash',
                     'reference_number' => null,
                     'paid_at' => $p['paid_at'],
-                    'recorded_by' => auth()->id(),
+                    'recorded_by' => Tenant::actorId(),
                     'notes' => trim($p['notes'] ?? '') ?: 'Imehamishwa kutoka vitabuni',
-                ]);
+                ]));
             }
 
             $invoice->syncStatus();
@@ -385,7 +401,7 @@ class StudentRegistrationService
         // Scoped to school_id, not the code string, for the same reason admission
         // numbers are — renaming a school's code later must not reset the sequence.
         $seq = Invoice::allSchools()
-            ->where('school_id', $schoolId)
+            ->when(! Tenant::active(), fn ($q) => $q->where('school_id', $schoolId))
             ->where('invoice_number', 'like', "{$code}-{$year}-%")
             ->get(['invoice_number'])
             ->map(fn ($inv) => preg_match('#^'.$code.'-'.$year.'-(\d+)$#', $inv->invoice_number, $m) ? (int) $m[1] : 0)
@@ -401,7 +417,8 @@ class StudentRegistrationService
         $manualTuitionCents = (int) ($data['total_tuition_fee_cents'] ?? 0);
 
         // Try to load fee structure from class/term
-        $feeStructure = FeeStructure::where('school_id', $data['school_id'])
+        $feeStructure = FeeStructure::query()
+            ->when(! Tenant::active(), fn ($q) => $q->where('school_id', $data['school_id']))
             ->where('school_class_id', $data['school_class_id'])
             ->where('academic_year_id', $data['academic_year_id'])
             ->where('term_id', $data['term_id'])
@@ -420,7 +437,7 @@ class StudentRegistrationService
         }
 
         // Create invoice
-        $invoice = Invoice::create([
+        $invoice = Invoice::create(Tenant::stripSchoolId([
             'student_id' => $student->id,
             'school_id' => $data['school_id'],
             'term_id' => $data['term_id'],
@@ -432,8 +449,8 @@ class StudentRegistrationService
             'status' => 'unpaid',
             'due_date' => now()->addDays(30)->toDateString(),
             'generated_at' => now(),
-            'generated_by' => auth()->id(),
-        ]);
+            'generated_by' => Tenant::actorId(),
+        ]));
 
         // Create invoice lines from fee structure items (if exists)
         if ($feeStructure) {
@@ -462,7 +479,7 @@ class StudentRegistrationService
                 'amount_cents' => $discountCents,
                 'is_percentage' => false,
                 'reason' => $data['discount_type'],
-                'applied_by' => auth()->id(),
+                'applied_by' => Tenant::actorId(),
             ]);
 
             $invoice->discount_cents = $discountCents;
@@ -485,7 +502,7 @@ class StudentRegistrationService
                     'method' => 'sponsor',
                     'reference_number' => null,
                     'paid_at' => now()->toDateString(),
-                    'recorded_by' => auth()->id(),
+                    'recorded_by' => Tenant::actorId(),
                     'notes' => 'Sponsor payment recorded at registration',
                 ]);
             }
@@ -526,7 +543,7 @@ class StudentRegistrationService
             'status' => 'unpaid',
             'due_date' => null,
             'generated_at' => now(),
-            'generated_by' => auth()->id(),
+            'generated_by' => Tenant::actorId(),
         ]);
 
         // Create single invoice line for complete history
@@ -556,7 +573,7 @@ class StudentRegistrationService
                 'method' => 'cash',
                 'reference_number' => null,
                 'paid_at' => $paidAt,
-                'recorded_by' => auth()->id(),
+                'recorded_by' => Tenant::actorId(),
                 'notes' => 'Imehamishwa kutoka vitabuni - Jumla ya malipo ya juu',
             ]);
         }

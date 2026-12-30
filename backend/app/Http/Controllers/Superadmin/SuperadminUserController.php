@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Models\School;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
@@ -15,7 +16,7 @@ class SuperadminUserController extends Controller
 {
     private const PROTECTED_IDS = [];   // can extend to protect specific user IDs
 
-    // ── List all users across all schools ────────────────────────────────────
+    // â"€â"€ List all users across all schools â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
     public function index(Request $request): JsonResponse
     {
         $query = User::with(['roles', 'permissions', 'school'])
@@ -40,7 +41,7 @@ class SuperadminUserController extends Controller
         return response()->json($query->paginate($perPage));
     }
 
-    // ── Create user (superadmin can assign any role + direct permissions) ────
+    // â"€â"€ Create user (superadmin can assign any role + direct permissions) â"€â"€â"€â"€
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -83,13 +84,13 @@ class SuperadminUserController extends Controller
         return response()->json($user->load(['roles', 'permissions', 'school']), 201);
     }
 
-    // ── Show single user ─────────────────────────────────────────────────────
+    // â"€â"€ Show single user â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
     public function show(User $user): JsonResponse
     {
         return response()->json($user->load(['roles', 'permissions', 'school']));
     }
 
-    // ── Update user details + role + permissions ─────────────────────────────
+    // â"€â"€ Update user details + role + permissions â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
     public function update(Request $request, User $user): JsonResponse
     {
         $this->guardSelf($user);
@@ -129,7 +130,7 @@ class SuperadminUserController extends Controller
         if (isset($data['role'])) {
             // Prevent demoting another superadmin (their role can only be managed by themselves)
             if ($user->hasRole('superadmin') && $data['role'] !== 'superadmin') {
-                abort(422, 'Superadmin role cannot be changed through this interface.');
+                abort(422, __('messages.superadmin_role_cannot_be_changed_through_this'));
             }
             $user->syncRoles([$data['role']]);
         }
@@ -147,7 +148,7 @@ class SuperadminUserController extends Controller
         return response()->json($user->load(['roles', 'permissions', 'school']));
     }
 
-    // ── Freeze / deactivate a user ───────────────────────────────────────────
+    // â"€â"€ Freeze / deactivate a user â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
     public function deactivate(Request $request, User $user): JsonResponse
     {
         $this->guardSelf($user);
@@ -158,10 +159,10 @@ class SuperadminUserController extends Controller
         ]);
 
         if (! $user->is_active) {
-            return response()->json(['message' => 'User is already deactivated.'], 422);
+            return response()->json(['message' => __('messages.user_is_already_deactivated')], 422);
         }
 
-        // Revoke all active tokens immediately — no further API access
+        // Revoke all active tokens immediately --" no further API access
         $user->tokens()->delete();
 
         $user->update([
@@ -181,13 +182,13 @@ class SuperadminUserController extends Controller
         ]);
     }
 
-    // ── Reactivate a frozen user ─────────────────────────────────────────────
+    // â"€â"€ Reactivate a frozen user â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
     public function reactivate(User $user): JsonResponse
     {
         $this->guardSelf($user);
 
         if ($user->is_active) {
-            return response()->json(['message' => 'User is already active.'], 422);
+            return response()->json(['message' => __('messages.user_is_already_active')], 422);
         }
 
         $user->update([
@@ -206,11 +207,11 @@ class SuperadminUserController extends Controller
         ]);
     }
 
-    // ── Sync only permissions (without changing role) ────────────────────────
+    // â"€â"€ Sync only permissions (without changing role) â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
     public function syncPermissions(Request $request, User $user): JsonResponse
     {
         $data = $request->validate([
-            'permissions' => 'required|array',
+            'permissions' => 'present|array',
             'permissions.*' => 'string|exists:permissions,name',
             'forbidden_permissions' => 'nullable|array',
             'forbidden_permissions.*' => 'string|exists:permissions,name',
@@ -272,7 +273,7 @@ class SuperadminUserController extends Controller
         ));
     }
 
-    // ── Delete user permanently ──────────────────────────────────────────────
+    // â"€â"€ Delete user permanently â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
     public function destroy(User $user): JsonResponse
     {
         $this->guardSelf($user);
@@ -290,14 +291,14 @@ class SuperadminUserController extends Controller
         return response()->json(null, 204);
     }
 
-    // ── Restrict/forbid specific permissions for a user ─────────────────────
+    // â"€â"€ Restrict/forbid specific permissions for a user â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
     public function restrictPermissions(Request $request, User $user): JsonResponse
     {
         $this->guardSelf($user);
         $this->guardSuperadmin($user);
 
         $data = $request->validate([
-            'forbidden_permissions' => 'required|array',
+            'forbidden_permissions' => 'present|array',
             'forbidden_permissions.*' => 'string|exists:permissions,name',
         ]);
 
@@ -317,7 +318,7 @@ class SuperadminUserController extends Controller
         $conflict = array_intersect($forbidList, $directPerms);
         if (! empty($conflict)) {
             return response()->json([
-                'message' => 'Conflict: these permissions are directly granted — remove them first before forbidding: '.implode(', ', $conflict),
+                'message' => 'Conflict: these permissions are directly granted --" remove them first before forbidding: '.implode(', ', $conflict),
             ], 422);
         }
 
@@ -342,18 +343,51 @@ class SuperadminUserController extends Controller
         ]);
     }
 
-    // ── Guards ────────────────────────────────────────────────────────────────
+    // â"€â"€ Guards â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
     private function guardSelf(User $user): void
     {
         if (auth()->id() === $user->id) {
-            abort(422, 'You cannot modify your own account through this interface.');
+            abort(422, __('messages.you_cannot_modify_your_own_account_through'));
         }
     }
 
     private function guardSuperadmin(User $user): void
     {
         if ($user->hasRole('superadmin')) {
-            abort(422, 'Superadmin accounts cannot be deactivated or deleted through this interface.');
+            abort(422, __('messages.superadmin_accounts_cannot_be_deactivated_or_deleted'));
         }
+    }
+
+    // â"€â"€ Assign or change a school's owner â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
+    public function setOwner(Request $request, School $school): JsonResponse
+    {
+        $data = $request->validate([
+            'user_id' => 'required|integer|exists:users,id',
+        ]);
+
+        $newOwner = User::findOrFail($data['user_id']);
+
+        // Strip owner role from current owner(s) of this school
+        User::where('school_id', $school->id)
+            ->whereHas('roles', fn ($q) => $q->where('name', 'admin'))
+            ->each(function (User $u) {
+                $remaining = $u->getRoleNames()->reject(fn ($r) => $r === 'admin')->values()->all();
+                $u->syncRoles($remaining);
+            });
+
+        // Bind new owner to this school and grant owner role
+        $newOwner->update(['school_id' => $school->id]);
+        $newOwner->syncRoles(['admin']);
+
+        AuditLogger::log('school.owner_set', $school, [
+            'new_owner_id' => $newOwner->id,
+            'new_owner_email' => $newOwner->email,
+            'set_by' => auth()->user()->name,
+        ]);
+
+        return response()->json([
+            'message' => __('messages.school_owner_updated'),
+            'admin' => $newOwner->fresh()->load('roles'),
+        ]);
     }
 }

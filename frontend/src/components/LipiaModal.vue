@@ -119,20 +119,20 @@
           <div class="mb-3">
             <label class="form-label fw-semibold">{{ t('payments.amount') }} (TZS) <span class="text-danger">*</span></label>
             <CFormInput
-              type="number"
-              v-model.number="form.amount"
-              :max="maxAmount"
-              min="1"
-              placeholder="e.g. 50000"
+              type="text"
+              inputmode="numeric"
+              :value="amountDisplay"
+              @input="onAmountInput"
+              @blur="onAmountBlur"
+              placeholder="e.g. 20,000"
               size="lg"
-              @input="updatePreview"
             />
             <div class="text-muted small mt-1">{{ t('payments.maxAmount') }}: {{ formatTZS(invoice?.balance_due_cents) }}</div>
           </div>
 
           <div class="mb-3">
             <label class="form-label fw-semibold">{{ t('payments.method') }} <span class="text-danger">*</span></label>
-            <CFormSelect v-model="form.method" @change="updatePreview" size="lg">
+            <CFormSelect v-model="form.method" size="lg">
               <option value="cash">{{ t('common.cash') }}</option>
               <option value="mpesa">{{ t('common.mpesa') }}</option>
               <option value="bank">{{ t('common.bank') }}</option>
@@ -145,13 +145,12 @@
             <CFormInput
               v-model="form.reference_number"
               :placeholder="form.method === 'mpesa' ? 'e.g. QHX123456' : 'e.g. BENKI-0001234'"
-              @input="updatePreview"
             />
           </div>
 
           <div class="mb-3">
             <label class="form-label fw-semibold">{{ t('payments.paidAt') }}</label>
-            <CFormInput type="date" v-model="form.paid_at" @change="updatePreview" />
+            <CFormInput type="date" v-model="form.paid_at" />
           </div>
 
           <!-- Mobile preview toggle -->
@@ -218,35 +217,54 @@ const maxAmount = computed(() =>
   props.invoice ? Math.round((props.invoice.balance_due_cents || 0) / 100) : 0
 )
 
+// Comma-formatted display value; the raw number is stored in form.amount
+const amountDisplay = computed(() =>
+  form.value.amount ? Number(form.value.amount).toLocaleString('en-US') : ''
+)
+
+function onAmountInput(e) {
+  const raw = e.target.value.replace(/[^0-9]/g, '')
+  const num = raw === '' ? '' : Number(raw)
+  form.value.amount = num
+  // Reformat the displayed value so commas appear while typing
+  e.target.value = num === '' ? '' : Number(num).toLocaleString('en-US')
+}
+
+function onAmountBlur(e) {
+  // Clamp to max on blur
+  if (form.value.amount && Number(form.value.amount) > maxAmount.value) {
+    form.value.amount = maxAmount.value
+    e.target.value = Number(maxAmount.value).toLocaleString('en-US')
+  }
+}
+
 function formatTZS(cents) {
   if (!cents && cents !== 0) return '—'
   return 'TZS ' + Math.round(cents / 100).toLocaleString('sw-TZ', { maximumFractionDigits: 0 })
 }
 
-const previewData = ref({})
-
-function updatePreview() {
+const previewData = computed(() => {
   const inv = props.invoice
   const paid = form.value.amount ? Number(form.value.amount) : 0
   const balanceBefore = Math.round((inv?.balance_due_cents || 0) / 100)
-  previewData.value = {
-    student:        inv?.student?.full_name || '',
-    admission:      inv?.student?.admission_number || '',
-    school_class:   inv?.student?.school_class?.name || inv?.school_class?.name || '',
-    invoice_number: inv?.invoice_number || '',
-    term:           inv?.term?.name || '',
-    academic_year:  inv?.academic_year?.name || inv?.academic_year?.year || '',
-    total_tzs:      Math.round((inv?.total_amount_cents || 0) / 100),
-    paid_before_tzs:Math.round((inv?.paid_cents || 0) / 100),
+  return {
+    student:           inv?.student?.full_name || '',
+    admission:         inv?.student?.admission_number || '',
+    school_class:      inv?.student?.school_class?.name || inv?.school_class?.name || '',
+    invoice_number:    inv?.invoice_number || '',
+    term:              inv?.term?.name || '',
+    academic_year:     inv?.academic_year?.name || inv?.academic_year?.year || '',
+    total_tzs:         Math.round((inv?.total_amount_cents || 0) / 100),
+    paid_before_tzs:   Math.round((inv?.paid_cents || 0) / 100),
     balance_before_tzs: balanceBefore,
-    amount_tzs:     paid,
+    amount_tzs:        paid,
     balance_after_tzs: Math.max(0, balanceBefore - paid),
-    method:         form.value.method,
-    reference:      form.value.reference_number,
-    date:           form.value.paid_at,
-    receipt_number: 'RCP-PREVIEW',
+    method:            form.value.method,
+    reference:         form.value.reference_number,
+    date:              form.value.paid_at,
+    receipt_number:    'RCP-PREVIEW',
   }
-}
+})
 
 watch(() => props.visible, (v) => {
   if (v) {
@@ -254,7 +272,6 @@ watch(() => props.visible, (v) => {
     error.value = ''
     showPreviewMobile.value = false
     result.value = null
-    updatePreview()
   } else {
     cleanupPrintFrame()
   }
@@ -289,8 +306,6 @@ function closeAfterPayment() {
   cleanupPrintFrame()
   emit('close')
 }
-
-watch(() => props.invoice, () => { updatePreview() })
 
 async function submit() {
   error.value = ''

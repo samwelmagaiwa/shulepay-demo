@@ -9,6 +9,7 @@ use App\Models\SmsLog;
 use App\Models\Student;
 use App\Services\Sms\SmsService;
 use App\Services\Sms\SmsTemplates;
+use App\Support\Tenant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -71,15 +72,15 @@ class SmsController extends Controller
                     $failed++;
                 }
 
-                SmsLog::create([
+                SmsLog::create(Tenant::stripSchoolId([
                     'school_id' => $schoolId,
-                    'sender_id' => $user->id,
+                    'sender_id' => Tenant::actorId(),
                     'recipient_phone' => $phone,
                     'message' => $resolved,
                     'status' => $status,
                     'student_id' => $student->id,
                     'sent_at' => now(),
-                ]);
+                ]));
             }
         }
 
@@ -99,10 +100,12 @@ class SmsController extends Controller
     public function reminder(Request $request): JsonResponse
     {
         $user = auth()->user();
-        $schoolId = $user->school_id;
+        // In tenant mode $user->school_id does not exist (the tenant users table has no
+        // such column) and every invoice already belongs to this one school.
+        $schoolId = $this->isTenantMode() ? null : $user->school_id;
 
         $invoices = Invoice::with(['student.guardians', 'student.currentEnrollment'])
-            ->where('school_id', $schoolId)
+            ->when($schoolId, fn ($q) => $q->where('school_id', $schoolId))
             ->whereIn('status', ['unpaid', 'partial'])
             ->get();
 
@@ -137,7 +140,7 @@ class SmsController extends Controller
                 $failed++;
             }
 
-            SmsLog::create([
+            SmsLog::create(Tenant::stripSchoolId([
                 'school_id' => $schoolId,
                 'sender_id' => $user->id,
                 'recipient_phone' => $primaryGuardian->phone,
@@ -145,7 +148,7 @@ class SmsController extends Controller
                 'status' => $status,
                 'student_id' => $student->id,
                 'sent_at' => now(),
-            ]);
+            ]));
         }
 
         AuditLog::record('sms_reminder_blast', null, [], ['sent' => $sent, 'failed' => $failed]);
@@ -159,7 +162,7 @@ class SmsController extends Controller
     public function logs(Request $request): JsonResponse
     {
         $query = SmsLog::with(['sender:id,name', 'student:id,first_name,last_name'])
-            ->where('school_id', auth()->user()->school_id)
+            ->when(! $this->isTenantMode(), fn ($q) => $q->where('school_id', auth()->user()->school_id))
             ->latest('sent_at');
 
         if ($request->filled('student_id')) {

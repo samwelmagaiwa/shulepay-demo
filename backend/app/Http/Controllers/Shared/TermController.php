@@ -29,6 +29,10 @@ class TermController extends Controller
     /** Abort unless the given academic year belongs to a school the user may touch. */
     private function authorizeYear(Request $request, ?AcademicYear $year): void
     {
+        if ($this->isTenantMode()) {
+            return; // Tenant DB is already isolated to one school
+        }
+
         $allowed = $this->accessibleSchoolIds($request);
 
         if ($allowed === null) {
@@ -36,7 +40,7 @@ class TermController extends Controller
         }
 
         if (! $year || ! in_array((int) $year->school_id, $allowed, true)) {
-            abort(403, 'This term belongs to another school.');
+            abort(403, __('messages.this_term_belongs_to_another_school'));
         }
     }
 
@@ -44,21 +48,22 @@ class TermController extends Controller
     {
         $query = Term::query()->with('academicYear');
 
-        // Tenant scope — never leak terms from schools the user cannot access.
-        $allowed = $this->accessibleSchoolIds($request);
-        if ($allowed !== null) {
-            $query->whereHas('academicYear', fn ($q) => $q->whereIn('school_id', $allowed));
-        }
-
-        // Optional: all terms for one school, in a single request.
-        if ($request->filled('school_id')) {
-            $schoolId = (int) $request->query('school_id');
-
-            if ($allowed !== null && ! in_array($schoolId, $allowed, true)) {
-                abort(403, 'This school is not accessible.');
+        // In tenant mode the DB is already isolated — skip school_id-based access checks.
+        if (! $this->isTenantMode()) {
+            $allowed = $this->accessibleSchoolIds($request);
+            if ($allowed !== null) {
+                $query->whereHas('academicYear', fn ($q) => $q->whereIn('school_id', $allowed));
             }
 
-            $query->whereHas('academicYear', fn ($q) => $q->where('school_id', $schoolId));
+            if ($request->filled('school_id')) {
+                $schoolId = (int) $request->query('school_id');
+
+                if ($allowed !== null && ! in_array($schoolId, $allowed, true)) {
+                    abort(403, __('messages.this_school_is_not_accessible'));
+                }
+
+                $query->whereHas('academicYear', fn ($q) => $q->where('school_id', $schoolId));
+            }
         }
 
         if ($request->filled('academic_year_id')) {

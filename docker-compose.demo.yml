@@ -1,0 +1,47 @@
+# ShulePay DEMO (shulepay.demo.nexoryatech.com): a copy of the production release with its own database.
+# Nothing here connects to the production containers, database or volumes.
+# Images are pinned by digest, so a production deploy never changes the demo.
+name: shulepay-demo-v2
+
+services:
+  backend:
+    image: ${BACKEND_IMAGE}
+    container_name: shulepay_demo2_backend
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: ${APP_KEY}
+      APP_URL: https://shulepay.demo.nexoryatech.com
+      CENTRAL_DOMAIN: shulepay.demo.nexoryatech.com
+      SESSION_SECURE_COOKIE: "true"
+      DB_CONNECTION: mysql
+      DB_HOST: ${DB_HOST}
+      DB_PORT: "3306"
+      DB_DATABASE: ${DB_DATABASE}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${HOST_DB_PASSWORD}
+      QUEUE_CONNECTION: database
+      CACHE_STORE: database
+      # a demo never messages real people
+      SMS_ENABLED: "false"
+      MAIL_MAILER: log
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes:
+      - backend_storage:/var/www/html/storage
+
+  frontend:
+    image: ${FRONTEND_IMAGE}
+    container_name: shulepay_demo2_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      FRONTEND_SERVER_NAME: shulepay.demo.nexoryatech.com
+      BACKEND_UPSTREAM: http://backend:80
+    ports:
+      - "127.0.0.1:8082:80"   # the host nginx vhost already proxies the demo domain here
+
+volumes:
+  backend_storage:
+

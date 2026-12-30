@@ -282,6 +282,9 @@ export const useDashboardStore = defineStore('dashboard', () => {
       const { data } = await api.get('/dashboard/stats')
       stats.value = data
     } catch (e) {
+      // Drop the previous school's figures: showing them under the newly selected
+      // school would present one school's data as another's.
+      stats.value = null
       error.value = e?.response?.data?.message || 'Failed to load dashboard'
     } finally {
       loading.value = false

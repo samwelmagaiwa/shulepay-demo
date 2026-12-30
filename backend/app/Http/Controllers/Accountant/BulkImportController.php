@@ -195,7 +195,7 @@ class BulkImportController extends Controller
         });
 
         return response()->json([
-            'message' => 'Import complete.',
+            'message' => __('messages.import_complete'),
             'imported' => $result['imported'],
             'skipped' => $result['skipped'],
             'errors' => $result['errors'],

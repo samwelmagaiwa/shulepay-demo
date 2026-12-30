@@ -96,13 +96,9 @@ class StudentResource extends JsonResource
                 fn () => InvoiceResource::collection($this->invoices)
             ),
 
-            // Detail view: invoices are loaded — compute from the collection.
-            // List view: DB subquery appended via addSelect — read the raw attribute.
-            'outstanding_balance_cents' => $this->relationLoaded('invoices')
-                ? $this->outstandingBalanceCents()
-                : (array_key_exists('outstanding_balance_cents', $this->resource->getAttributes())
-                    ? (int) $this->resource->getAttributes()['outstanding_balance_cents']
-                    : null),
+            // Use SQL-computed value when available (index), else compute via loaded invoices
+            'outstanding_balance_cents' => $this->outstanding_balance_cents
+                ?? ($this->relationLoaded('invoices') ? $this->outstandingBalanceCents() : null),
 
             'created_at' => $this->created_at?->toISOString(),
         ];

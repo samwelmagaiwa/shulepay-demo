@@ -10,6 +10,7 @@ use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\Term;
 use App\Services\AuditLogger;
+use App\Support\Tenant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,13 +25,15 @@ class RolloverController extends Controller
     {
         $data = $request->validate([
             'from_year_id' => ['required', 'integer', 'exists:academic_years,id'],
-            'school_id' => ['required', 'integer', 'exists:schools,id'],
+            // Ignored in tenant mode — the tenant connection already is one school.
+            'school_id' => [$this->isTenantMode() ? 'nullable' : 'required', 'integer', 'exists:schools,id'],
         ]);
 
-        $school = School::findOrFail($data['school_id']);
+        $school = $this->resolveSchool($data['school_id'] ?? null);
 
         // Get all school classes sorted by sort_order
-        $allClasses = SchoolClass::where('school_id', $school->id)
+        $allClasses = SchoolClass::query()
+            ->when(! $this->isTenantMode(), fn ($q) => $q->where('school_id', $school->id))
             ->orderBy('sort_order')
             ->get()
             ->keyBy('id');
@@ -46,7 +49,7 @@ class RolloverController extends Controller
 
         // Get active enrollments in the given academic year
         $enrollments = Enrollment::with(['student', 'schoolClass'])
-            ->where('school_id', $school->id)
+            ->when(! $this->isTenantMode(), fn ($q) => $q->where('school_id', $school->id))
             ->where('academic_year_id', $data['from_year_id'])
             ->where('status', 'active')
             ->get();
@@ -69,7 +72,7 @@ class RolloverController extends Controller
 
         return response()->json([
             'from_year_id' => $data['from_year_id'],
-            'school_id' => $data['school_id'],
+            'school_id' => $school->id,
             'total' => $preview->count(),
             'data' => $preview->values(),
         ]);
@@ -86,7 +89,7 @@ class RolloverController extends Controller
         $data = $request->validate([
             'from_year_id' => ['required', 'integer', 'exists:academic_years,id'],
             'new_year_name' => ['required', 'string', 'max:100'],
-            'school_id' => ['required', 'integer', 'exists:schools,id'],
+            'school_id' => [$this->isTenantMode() ? 'nullable' : 'required', 'integer', 'exists:schools,id'],
             'promotions' => ['required', 'array', 'min:1'],
             'promotions.*.student_id' => ['required', 'integer', 'exists:students,id'],
             // Only required for promoted/repeated — graduated/dropped students
@@ -97,7 +100,7 @@ class RolloverController extends Controller
             'promotions.*.action' => ['required', 'string', 'in:promoted,repeated,graduated,dropped'],
         ]);
 
-        $school = School::findOrFail($data['school_id']);
+        $school = $this->resolveSchool($data['school_id'] ?? null);
         $fromYear = AcademicYear::with('terms')->findOrFail($data['from_year_id']);
 
         foreach ($data['promotions'] as $i => $promo) {
@@ -108,21 +111,23 @@ class RolloverController extends Controller
             }
         }
 
-        $summary = DB::transaction(function () use ($data, $school, $fromYear) {
+        $tenantMode = $this->isTenantMode();
+
+        $summary = DB::transaction(function () use ($data, $school, $fromYear, $tenantMode) {
             // Reuse an existing year with this name (e.g. a retried rollover)
             // instead of creating a duplicate.
-            $newAcademicYear = AcademicYear::where('school_id', $school->id)
+            $newAcademicYear = AcademicYear::when(! $tenantMode, fn ($q) => $q->where('school_id', $school->id))
                 ->where('name', $data['new_year_name'])
                 ->first();
 
             if (! $newAcademicYear) {
-                $newAcademicYear = AcademicYear::create([
+                $newAcademicYear = AcademicYear::create(Tenant::stripSchoolId([
                     'name' => $data['new_year_name'],
                     'school_id' => $school->id,
                     'start_date' => $fromYear->start_date?->copy()->addYear() ?? now(),
                     'end_date' => $fromYear->end_date?->copy()->addYear() ?? now()->addYear(),
                     'is_current' => false,
-                ]);
+                ]));
 
                 foreach ($fromYear->terms as $term) {
                     Term::create([
@@ -153,7 +158,7 @@ class RolloverController extends Controller
                 // Check for duplicate enrollment in new year
                 $exists = Enrollment::where('student_id', $student->id)
                     ->where('academic_year_id', $newAcademicYear->id)
-                    ->where('school_id', $school->id)
+                    ->when(! $tenantMode, fn ($q) => $q->where('school_id', $school->id))
                     ->exists();
 
                 if ($exists) {
@@ -171,7 +176,7 @@ class RolloverController extends Controller
                     // Deactivate current enrollment
                     Enrollment::where('student_id', $student->id)
                         ->where('academic_year_id', $data['from_year_id'])
-                        ->where('school_id', $school->id)
+                        ->when(! $tenantMode, fn ($q) => $q->where('school_id', $school->id))
                         ->update(['status' => $action === 'graduated' ? 'graduated' : 'dropped']);
 
                     $action === 'graduated' ? $graduated++ : $dropped++;
@@ -186,7 +191,7 @@ class RolloverController extends Controller
                 // Generate new admission number
                 $admissionNumber = $school->nextAdmissionNumber();
 
-                Enrollment::create([
+                Enrollment::create(Tenant::stripSchoolId([
                     'student_id' => $student->id,
                     'school_id' => $school->id,
                     'school_class_id' => $newClassId,
@@ -194,12 +199,12 @@ class RolloverController extends Controller
                     'admission_number' => $admissionNumber,
                     'status' => 'active',
                     'admitted_at' => $newAcademicYear->start_date ?? now(),
-                ]);
+                ]));
 
                 // Deactivate old enrollment
                 Enrollment::where('student_id', $student->id)
                     ->where('academic_year_id', $data['from_year_id'])
-                    ->where('school_id', $school->id)
+                    ->when(! $tenantMode, fn ($q) => $q->where('school_id', $school->id))
                     ->update(['status' => 'completed']);
 
                 $imported++;
@@ -210,7 +215,7 @@ class RolloverController extends Controller
                     'from_academic_year_id' => $data['from_year_id'],
                     'to_academic_year_id' => $newAcademicYear->id,
                     'to_academic_year_name' => $newAcademicYear->name,
-                    'school_id' => $data['school_id'],
+                    'school_id' => $school->id,
                     'promoted' => $imported,
                     'graduated' => $graduated,
                     'dropped' => $dropped,
@@ -229,8 +234,18 @@ class RolloverController extends Controller
         });
 
         return response()->json([
-            'message' => 'Rollover executed successfully.',
+            'message' => __('messages.rollover_executed_successfully'),
             'summary' => $summary,
         ]);
+    }
+
+    /** The school to roll over: the tenant's own school, or the requested one centrally. */
+    private function resolveSchool(?int $requestedId): School
+    {
+        if ($this->isTenantMode()) {
+            return Tenant::school() ?? abort(500, __('messages.no_active_school_for_this_tenant'));
+        }
+
+        return School::findOrFail($requestedId);
     }
 }

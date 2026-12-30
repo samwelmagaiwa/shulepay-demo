@@ -28,8 +28,8 @@ enum SchoolLevel: string
     public function label(): string
     {
         return match ($this) {
-            self::Primary, self::Msingi => 'Msingi',
-            self::Secondary, self::Sekondari => 'Sekondari',
+            self::Primary, self::Msingi => __('enums.school_level.primary'),
+            self::Secondary, self::Sekondari => __('enums.school_level.secondary'),
         };
     }
 

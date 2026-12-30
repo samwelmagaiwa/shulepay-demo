@@ -5,6 +5,7 @@ namespace App\Services\Students;
 use App\Models\AuditLog;
 use App\Models\Invoice;
 use App\Models\Student;
+use App\Support\Tenant;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
@@ -78,7 +79,7 @@ class StudentUpdateService
                 $enrollment = $student->currentEnrollment;
                 $hasInvoiceForTerm = $enrollment && Invoice::withoutGlobalScope('school')
                     ->where('student_id', $student->id)
-                    ->where('school_id', $enrollment->school_id)
+                    ->when(! Tenant::active(), fn ($q) => $q->where('school_id', $enrollment->school_id))
                     ->where('term_id', $enrollment->term_id)
                     ->exists();
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Student;
 
+use App\Support\Tenant;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateStudentRequest extends FormRequest
@@ -14,13 +15,15 @@ class UpdateStudentRequest extends FormRequest
         }
 
         // Only superadmin, accountant, and owner can edit students
-        if (! ($user->hasRole('superadmin') || $user->hasRole('accountant') || $user->hasRole('owner'))) {
+        if (! ($user->hasRole('superadmin') || $user->hasRole('accountant') || $user->hasRole('admin'))) {
             return false;
         }
 
-        if ($user->school_id === null) {
+        // superadmin, or a tenant database where every student already belongs to the
+        // one school the user was admitted to (enrollments carry no school_id there).
+        if ($user->school_id === null || Tenant::active()) {
             return true;
-        } // superadmin
+        }
         $student = $this->route('student');
 
         return $student?->currentEnrollment?->school_id === $user->school_id;
@@ -35,7 +38,7 @@ class UpdateStudentRequest extends FormRequest
             'last_name' => 'sometimes|string|max:100',
             'date_of_birth' => 'nullable|date|before:today',
             'gender' => 'nullable|in:male,female',
-            // Must mirror RegisterStudentRequest — a student registered as sponsored or
+            // Must mirror RegisterStudentRequest --" a student registered as sponsored or
             // orphaned was previously impossible to save from the edit form.
             'status' => 'sometimes|in:active,transferred,graduated,dropped,sponsored,orphaned,half_sponsored',
             'sponsorship_type' => 'sometimes|in:none,half,full,full_paid',

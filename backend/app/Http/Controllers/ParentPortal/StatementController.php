@@ -81,7 +81,7 @@ class StatementController extends Controller
             $pdf = app(ReportPdf::class);
             $content = $pdf->studentStatement($student, $invoices);
 
-            $name = 'Taarifa-ya-Ada-'.($student->currentEnrollment?->admission_number ?: $student->id).'.pdf';
+            $name = __('pdf.fee_statement_file').'-'.($student->currentEnrollment?->admission_number ?: $student->id).'.pdf';
             $name = preg_replace('#[/\\\\]+#', '-', $name);
 
             return response($content, 200, [
@@ -97,18 +97,18 @@ class StatementController extends Controller
                 'exception' => $e::class,
             ]);
 
-            return response()->json(['message' => 'Imeshindwa kutengeneza taarifa ya ada.'], 500);
+            return response()->json(['message' => __('messages.failed_to_generate_the_fee_statement')], 500);
         }
     }
 
     private function authoriseOwnership($user, Student $student): void
     {
         if (! $user->guardian) {
-            abort(403, 'Access denied.');
+            abort(403, __('messages.access_denied'));
         }
         $owns = $user->guardian->students()->where('students.id', $student->id)->exists();
         if (! $owns) {
-            abort(403, 'Access denied.');
+            abort(403, __('messages.access_denied'));
         }
     }
 }

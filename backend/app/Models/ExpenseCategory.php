@@ -8,11 +8,35 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ExpenseCategory extends Model
 {
-    protected $fillable = ['school_id', 'name', 'type', 'description'];
+    protected $fillable = ['school_id', 'parent_id', 'name', 'type', 'description'];
 
     public function school(): BelongsTo
     {
         return $this->belongsTo(School::class);
+    }
+
+    /** The parent category, if this is a subcategory. */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(ExpenseCategory::class, 'parent_id');
+    }
+
+    /** Direct subcategories of this category. */
+    public function subcategories(): HasMany
+    {
+        return $this->hasMany(ExpenseCategory::class, 'parent_id')->orderBy('name');
+    }
+
+    /** True when this category is a top-level (parent) category. */
+    public function isParent(): bool
+    {
+        return $this->parent_id === null;
+    }
+
+    /** True when this category is a subcategory. */
+    public function isSubcategory(): bool
+    {
+        return $this->parent_id !== null;
     }
 
     public function expenses(): HasMany

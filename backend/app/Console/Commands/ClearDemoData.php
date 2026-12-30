@@ -30,31 +30,31 @@ class ClearDemoData extends Command
             // Disable FK checks so we can truncate in any order
             DB::statement('SET FOREIGN_KEY_CHECKS=0');
 
-            // Payments first (FK → invoices)
+            // Payments first (FK â†' invoices)
             $paymentCount = DB::table('payments')->where('school_id', $schoolId)->delete();
 
-            // Invoice lines (FK → invoices)
+            // Invoice lines (FK â†' invoices)
             $invoiceIds = DB::table('invoices')->where('school_id', $schoolId)->pluck('id');
             $lineCount = DB::table('invoice_lines')->whereIn('invoice_id', $invoiceIds)->delete();
 
             // Invoices
             $invoiceCount = DB::table('invoices')->where('school_id', $schoolId)->delete();
 
-            // Enrollments (FK → students)
+            // Enrollments (FK â†' students)
             $enrollCount = DB::table('enrollments')->where('school_id', $schoolId)->delete();
 
             // Student-guardian pivot
             $studentIds = DB::table('students')->pluck('id');
             $pivotCount = DB::table('guardian_student')->whereIn('student_id', $studentIds)->delete();
 
-            // Students (no school_id column — delete all since enrollments are gone)
+            // Students (no school_id column --" delete all since enrollments are gone)
             $studentCount = DB::table('students')->delete();
 
             // Guardians that are NOT system users (keep owner/accountant accounts)
             // Guardians linked via pivot to any user with role 'parent'
             $keepUserIds = DB::table('model_has_roles')
                 ->join('roles', 'model_has_roles.role_id', '=', 'roles.id')
-                ->whereIn('roles.name', ['owner', 'accountant'])
+                ->whereIn('roles.name', ['admin', 'accountant'])
                 ->pluck('model_has_roles.model_id');
 
             $guardianCount = DB::table('guardians')

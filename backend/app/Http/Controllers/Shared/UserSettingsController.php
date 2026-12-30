@@ -69,7 +69,7 @@ class UserSettingsController extends Controller
 
         $user->update($data);
 
-        return response()->json(['message' => 'Taarifa zimesasishwa.', 'user' => [
+        return response()->json(['message' => __('messages.information_updated'), 'user' => [
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
@@ -97,11 +97,11 @@ class UserSettingsController extends Controller
         }
 
         $user->update([
-            'password' => $data['password'],
+            'password' => Hash::make($data['password']),
             'must_change_password' => false,
         ]);
 
-        return response()->json(['message' => 'Neno la siri limebadilishwa.']);
+        return response()->json(['message' => __('messages.password_changed')]);
     }
 
     /**
@@ -120,11 +120,11 @@ class UserSettingsController extends Controller
         if ($current) {
             $user->update(['2fa_enabled' => false]);
 
-            return response()->json(['enabled' => false, 'message' => '2FA imezimwa.']);
+            return response()->json(['enabled' => false, 'message' => __('messages.2fa_disabled')]);
         }
 
         if (! $user->phone) {
-            return response()->json(['message' => 'Lazima uwe na nambari ya simu ili kuwasha 2FA.'], 422);
+            return response()->json(['message' => __('messages.you_must_have_a_phone_number_to')], 422);
         }
 
         OtpCode::where('user_id', $user->id)->whereNull('used_at')->update(['used_at' => now()]);
@@ -137,14 +137,14 @@ class UserSettingsController extends Controller
             'ip_address' => $request->ip(),
         ]);
         try {
-            $this->sms->send($user->phone, "ShulePay: Uthibitisho wa kuwasha 2FA. Msimbo: {$code}");
+            $this->sms->platform()->send($user->phone, "ShulePay: Uthibitisho wa kuwasha 2FA. Msimbo: {$code}");
         } catch (\Throwable) {
         }
 
         return response()->json([
             'enabled' => false,
             'requires_verification' => true,
-            'message' => 'Msimbo wa uthibitisho umetumwa. Ingiza msimbo kuwasha 2FA.',
+            'message' => __('messages.a_verification_code_has_been_sent_enter'),
         ]);
     }
 
@@ -167,12 +167,12 @@ class UserSettingsController extends Controller
             ->first();
 
         if (! $otp) {
-            return response()->json(['message' => 'Msimbo si sahihi au umeisha muda wake.'], 422);
+            return response()->json(['message' => __('messages.the_code_is_incorrect_or_has_expired')], 422);
         }
 
         $otp->update(['used_at' => now()]);
         $user->update(['2fa_enabled' => true]);
 
-        return response()->json(['enabled' => true, 'message' => '2FA imewashwa.']);
+        return response()->json(['enabled' => true, 'message' => __('messages.2fa_enabled')]);
     }
 }

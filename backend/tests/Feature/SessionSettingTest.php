@@ -27,7 +27,7 @@ class SessionSettingTest extends TestCase
     {
         parent::setUp();
 
-        foreach (['accountant', 'owner', 'superadmin'] as $role) {
+        foreach (['accountant', 'admin', 'superadmin'] as $role) {
             Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
         }
     }
@@ -52,7 +52,7 @@ class SessionSettingTest extends TestCase
 
     public function test_owner_can_update_the_policy(): void
     {
-        $response = $this->actingAs($this->userWith('owner'))
+        $response = $this->actingAs($this->userWith('admin'))
             ->putJson('/api/session-settings', ['idle_minutes' => 15, 'warning_seconds' => 45]);
 
         $response->assertOk()->assertJson(['idle_minutes' => 15, 'warning_seconds' => 45]);
@@ -72,11 +72,11 @@ class SessionSettingTest extends TestCase
 
     public function test_out_of_range_values_are_rejected(): void
     {
-        $this->actingAs($this->userWith('owner'))
+        $this->actingAs($this->userWith('admin'))
             ->putJson('/api/session-settings', ['idle_minutes' => 0, 'warning_seconds' => 45])
             ->assertUnprocessable();
 
-        $this->actingAs($this->userWith('owner'))
+        $this->actingAs($this->userWith('admin'))
             ->putJson('/api/session-settings', ['idle_minutes' => 15, 'warning_seconds' => 5000])
             ->assertUnprocessable();
     }
