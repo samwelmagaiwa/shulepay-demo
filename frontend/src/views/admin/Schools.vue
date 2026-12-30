@@ -896,7 +896,7 @@ function roleColor(role) {
     superadmin: 'dark', owner: 'danger', accountant: 'primary',
     head_teacher: 'success', headmaster: 'success',
     academic_pri: 'warning', academic_sec: 'warning',
-    teacher_pri: 'info', teacher_sec: 'info', parent: 'light',
+    teacher: 'info', teacher_pri: 'info', teacher_sec: 'info', parent: 'light',
   }
   return map[role] || 'secondary'
 }
@@ -905,7 +905,7 @@ function roleLabel(role) {
     superadmin: 'Super Admin', admin: 'School Admin / Director', accountant: 'Accountant',
     head_teacher: 'Head Teacher', headmaster: 'Headmaster',
     academic_pri: 'Academic Coord. (Pri)', academic_sec: 'Academic Coord. (Sec)',
-    teacher_pri: 'Class Teacher (Pri)', teacher_sec: 'Class Teacher (Sec)',
+    teacher: 'Teacher', teacher_pri: 'Class Teacher (Pri)', teacher_sec: 'Class Teacher (Sec)',
     parent: 'Parent / Guardian',
   }
   return map[role] || (role || '—')

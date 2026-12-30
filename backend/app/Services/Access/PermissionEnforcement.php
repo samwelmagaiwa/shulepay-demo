@@ -46,7 +46,7 @@ final class PermissionEnforcement
         'reports' => 'reports',
         'sms' => 'sms',
         'audit-logs' => 'audit',
-        'exams' => 'exams', 'subjects' => 'exams', 'grading-scale' => 'exams', 'class-subjects' => 'exams', 'teacher-assignments' => 'exams', 'exam-comment-bands' => 'exams',
+        'exams' => 'exams', 'subjects' => 'exams', 'grading-scale' => 'exams', 'class-subjects' => 'exams', 'teacher-assignments' => 'exams', 'my-teaching' => 'exams', 'exam-comment-bands' => 'exams',
     ];
 
     /** Bump when new permissions join the vocabulary, so schools that already switched on get the new defaults too. */
@@ -150,6 +150,9 @@ final class PermissionEnforcement
         }
         if (in_array($role, ['academic_pri', 'academic_sec', 'head_teacher', 'headmaster'], true)) {
             return ['dashboard.view', 'attendance.view', 'attendance.mark', 'exams.view', 'exams.enter_marks', 'exams.comment', 'exams.manage', 'exams.publish'];
+        }
+        if ($role === 'teacher') {
+            return ['dashboard.view', 'exams.view', 'exams.enter_marks'];
         }
         if (in_array($role, ['teacher_pri', 'teacher_sec'], true)) {
             return ['dashboard.view', 'attendance.view', 'attendance.mark', 'exams.view', 'exams.enter_marks', 'exams.comment'];

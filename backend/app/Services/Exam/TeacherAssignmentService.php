@@ -20,7 +20,7 @@ class TeacherAssignmentService
     /** Roles whose marks entry is limited to their assignments. */
     public static function restrictedRoles(): array
     {
-        return [UserRole::TeacherPri->value, UserRole::TeacherSec->value];
+        return UserRole::classroomRoles();
     }
 
     public function isRestricted(User $user): bool
@@ -99,7 +99,24 @@ class TeacherAssignmentService
             throw ExamException::invalid(__('exams.err.not_a_teacher'), 'NOT_A_TEACHER');
         }
 
-        $pairs = collect($pairs)->map(fn ($p) => [(int) $p['school_class_id'], (int) $p['subject_id']])->unique(fn ($p) => implode('-', $p));
+        return $this->replace($teacher, $this->validPairs($pairs));
+    }
+
+    /** Is there anything a teacher could be given? A school without subjects yet has nothing. */
+    public function hasAssignableSubjects(): bool
+    {
+        return ExamScope::classes()->whereHas('subjects')->exists();
+    }
+
+    /**
+     * @param  array<int, array{school_class_id: int, subject_id: int}>  $pairs
+     * @return Collection<int, array{0: int, 1: int}> class and subject ids, without repeats
+     *
+     * @throws ExamException when a pair is not a subject taught in a class of this school
+     */
+    public function validPairs(array $pairs): Collection
+    {
+        $pairs = collect($pairs)->map(fn ($p) => [(int) $p['school_class_id'], (int) $p['subject_id']])->unique(fn ($p) => implode('-', $p))->values();
 
         $invalid = [];
         foreach ($pairs->groupBy(0) as $classId => $group) {
@@ -121,6 +138,12 @@ class TeacherAssignmentService
             );
         }
 
+        return $pairs;
+    }
+
+    /** @param  Collection<int, array{0: int, 1: int}>  $pairs  from validPairs() */
+    public function replace(User $teacher, Collection $pairs): int
+    {
         DB::transaction(function () use ($teacher, $pairs) {
             TeacherAssignment::where('user_id', $teacher->id)->delete();
             $pairs->each(fn ($p) => TeacherAssignment::create([

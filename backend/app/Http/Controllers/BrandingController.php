@@ -93,10 +93,10 @@ class BrandingController extends Controller
         // code's uniqueness rule can ignore that school's own current code.
         $targetSchoolId = $user->hasRole('superadmin') && $request->filled('school_id')
             ? (int) $request->school_id
-            : $user->school_id;
+            : $this->ownSchool($request)?->id;
 
         $validated = $request->validate([
-            'school_id' => 'sometimes|integer|exists:schools,id',
+            'school_id' => 'sometimes|integer|exists:mysql.schools,id',
             'app_name' => 'sometimes|string|max:80',
             'app_tagline' => 'sometimes|string|max:80',
             'logo' => 'sometimes|file|mimes:jpg,jpeg,png,svg,webp|max:2048',
@@ -115,7 +115,7 @@ class BrandingController extends Controller
                 'string',
                 'max:10',
                 'regex:/^[A-Za-z0-9]+$/',
-                Rule::unique('schools', 'code')->ignore($targetSchoolId),
+                Rule::unique('mysql.schools', 'code')->ignore($targetSchoolId),
             ],
             // Letterhead block printed on receipts, statements and reports.
             // Stored in settings.letterhead rather than as columns --" these are
@@ -143,7 +143,7 @@ class BrandingController extends Controller
             return $this->updateSystem($request, $validated);
         }
 
-        $school = $user->school;
+        $school = $this->ownSchool($request);
         abort_if(! $school, 422, __('messages.no_school_is_associated_with_your_account'));
 
         return $this->updateSchool($request, $validated, $school);
@@ -180,13 +180,27 @@ class BrandingController extends Controller
             return response()->json(['message' => __('messages.logo_removed'), 'logo_url' => null]);
         }
 
-        $school = $user->school;
+        $school = $this->ownSchool($request);
         abort_if(! $school, 422, __('messages.no_school_is_associated_with_your_account'));
 
         return $this->removeSchoolLogo($school);
     }
 
     // â"€â"€ Private helpers â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
+
+    /**
+     * The school a non-superadmin may edit. Accounts inside a school have no school_id of
+     * their own: theirs is the school whose database authenticated them. Central accounts
+     * stay tied to their assigned school.
+     */
+    private function ownSchool(Request $request): ?School
+    {
+        $user = $request->user();
+
+        return $user->getConnectionName() === config('database.default_central', 'mysql')
+            ? $user->school
+            : $request->attributes->get('tenant_school');
+    }
 
     private function updateSystem(Request $request, array $validated): JsonResponse
     {

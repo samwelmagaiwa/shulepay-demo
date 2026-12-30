@@ -166,6 +166,8 @@ return [
     'user_is_already_deactivated' => 'Mtumiaji tayari amezimwa.',
     'you_cannot_modify_your_own_account_through' => 'Huwezi kubadilisha akaunti yako mwenyewe kupitia ukurasa huu.',
     'you_do_not_have_access_to_grant' => 'Huna ruhusa ya kutoa ufikiaji wa shule hii.',
+    'school_access_needs_central_account' => 'Mtu huyu hana akaunti kuu, hivyo haiwezekani kumpa shule za ziada.',
+    'teacher_needs_assignment' => 'Mpe mwalimu angalau darasa moja na somo.',
     'you_do_not_have_access_to_this' => 'Huna ufikiaji wa mlezi huyu.',
     'you_do_not_have_access_to_this_2' => 'Huna ufikiaji wa rasilimali hii.',
     'you_do_not_have_access_to_this_3' => 'Huna ufikiaji wa shule hii.',

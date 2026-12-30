@@ -1,5 +1,6 @@
 export default {
   nav: {
+    myClasses: 'My Classes',
     dashboard:    'Dashboard',
     students:     'Students',
     duplicateStudents: 'Duplicated Students',
@@ -876,7 +877,20 @@ export default {
     deleteWarning:      'A year with terms or invoices cannot be deleted.',
     schoolRequired:     'Please select a school',
   },
+  teaching: {
+    classes: 'Classes',
+    subjects: 'Subjects',
+    pupils: 'Students',
+    average: 'Average',
+    classSubject: 'Class and subject',
+    search: 'Search student...',
+    gender: 'Gender',
+    noClasses: 'No classes assigned yet',
+    noPupils: 'No students',
+    loadFailed: 'Failed to load',
+  },
   staff: {
+    teaching: 'Classes & Subjects',
     add:                 'Add Staff',
     total:               'Total Staff',
     edit:                'Edit Staff',
@@ -901,6 +915,8 @@ export default {
     grantSchool:         'Grant Access to Another School',
     grant:               'Grant',
     allSchoolsGranted:   'All available schools have been granted.',
+    allSchools:          'All schools',
+    noCentralAccount:    'No central account',
   },
   fees: {
     title:       'Fee Structures',
@@ -2892,6 +2908,13 @@ export default {
       areYouSureYouWant: 'Are you sure you want to delete?',
     },
     schoolBranding: {
+      identity: 'School identity',
+      contacts: 'Contacts',
+      address: 'Address',
+      dropLogo: 'Drop logo or click',
+      saved: 'Branding saved!',
+      failedToSave: 'Failed to save.',
+      failedToRemoveLogo: 'Failed to remove logo.',
       configureFor: 'Configure for',
       systemDefaultAllSchools: '🌐 System Default (all schools)',
       loadingConfiguration: 'Loading configuration…',

@@ -166,6 +166,8 @@ return [
     'user_is_already_deactivated' => 'User is already deactivated.',
     'you_cannot_modify_your_own_account_through' => 'You cannot modify your own account through this interface.',
     'you_do_not_have_access_to_grant' => 'You do not have access to grant access to this school.',
+    'school_access_needs_central_account' => 'This person has no central account, so extra schools cannot be granted.',
+    'teacher_needs_assignment' => 'Give the teacher at least one class and subject.',
     'you_do_not_have_access_to_this' => 'You do not have access to this guardian.',
     'you_do_not_have_access_to_this_2' => 'You do not have access to this resource.',
     'you_do_not_have_access_to_this_3' => 'You do not have access to this school.',

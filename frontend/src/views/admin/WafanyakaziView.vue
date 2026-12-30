@@ -9,6 +9,9 @@ import { ROLES, getRoleLabel, getRoleIcon, getRoleBadgeColor, getRolesForLevel }
 import XStats from '@/components/XStats.vue'
 import XBar from '@/components/XBar.vue'
 import XGrid from '@/components/XGrid.vue'
+import SchoolAccessModal from '@/components/SchoolAccessModal.vue'
+import TeachingPicker from '@/components/TeachingPicker.vue'
+import { CLASSROOM_ROLES } from '@/utils/examRoles'
 
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -31,8 +34,25 @@ const filterRole = ref('')
 
 const form = ref(resetForm())
 
+// Classes and subjects to choose from. null when the school's plan has no academic module.
+const academics = ref(null)
+const teachesRole = computed(() => CLASSROOM_ROLES.includes(form.value.role))
+
+async function loadAcademics() {
+  try {
+    const [classes, subjects] = await Promise.all([
+      api.get('/class-subjects'), api.get('/subjects', { params: { active: 1 } }),
+    ])
+    academics.value = { classes: classes.data.data, subjects: subjects.data.data }
+  } catch {
+    academics.value = null
+  }
+}
+const hasSubjects = computed(() => !!academics.value?.classes.some(c => c.subject_ids.length))
+const needsSubjects = computed(() => teachesRole.value && hasSubjects.value && !form.value.assignments.length)
+
 function resetForm() {
-  return { name: '', email: '', phone: '', role: '', school_id: '' }
+  return { name: '', email: '', phone: '', role: '', school_id: '', assignments: [] }
 }
 
 // ── Role definitions filtered by the current active school's level ────────────
@@ -94,7 +114,7 @@ const sel = computed(() => pageRows.value.find(u => u.id === selId.value) || nul
 
 const actions = computed(() => [
   { key: 'edit', label: `✏️ ${t('common.edit')}`, run: openEdit },
-  ...(auth.isOwner || auth.isSuperAdmin
+  ...(canManageAccess.value
     ? [{ key: 'access', label: `🏫 ${t('staff.manageAccess')}`, run: openAccess }]
     : []),
   { key: 'delete', label: `🗑️ ${t('common.delete')}`, run: u => { confirmDelete.value = u }, danger: true },
@@ -102,12 +122,14 @@ const actions = computed(() => [
 const menuFor = () => actions.value
 
 const columns = computed(() => [
-  { key: 'name', label: t('common.name'), w: 'minmax(170px, 1.8fr)' },
-  { key: 'email', label: t('common.email'), w: 'minmax(170px, 2fr)' },
-  { key: 'phone', label: t('common.phone'), w: 'minmax(110px, 1fr)' },
-  { key: 'role', label: t('staff.role'), w: 'minmax(190px, 1.7fr)' },
-  { key: 'school', label: t('common.school'), w: 'minmax(150px, 1.5fr)' },
+  { key: 'name', label: t('common.name'), w: 'minmax(140px, 1.6fr)' },
+  { key: 'email', label: t('common.email'), w: 'minmax(150px, 1.8fr)' },
+  { key: 'phone', label: t('common.phone'), w: 'minmax(105px, .9fr)' },
+  { key: 'role', label: t('staff.role'), w: 'minmax(180px, 1.5fr)' },
+  { key: 'teaching', label: t('staff.teaching'), w: 'minmax(170px, 1.8fr)' },
+  { key: 'school', label: t('common.school'), w: 'minmax(130px, 1.2fr)' },
 ])
+const teachingText = user => (user.teaching ?? []).map(a => `${a.class} ${a.subject}`).join(', ')
 
 const hasRole = (user, role) => !!user.roles?.some(r => r.name === role)
 const TONES = { info: 'blue', primary: 'blue', warning: 'amber', success: 'green', danger: 'red' }
@@ -141,14 +163,17 @@ function schoolName(schoolId) {
 // The API pages the list; search, filter and counts need all of it.
 async function fetchAllUsers() {
   const all = []
+  let manage = false
   let page = 1
   let lastPage = 1
   do {
     const { data } = await api.get('/users', { params: { page } })
     all.push(...(data.data ?? data))
     lastPage = data.last_page ?? 1
+    manage = data.can_manage_school_access === true
     page += 1
   } while (page <= lastPage)
+  canManageAccess.value = manage
   return all
 }
 
@@ -179,6 +204,7 @@ function openCreate() {
   form.value.school_id = auth.user?.school_id ?? schoolStore.activeSchoolId ?? ''
   formError.value  = ''
   showForm.value   = true
+  loadAcademics()
 }
 
 function openEdit(user) {
@@ -189,9 +215,11 @@ function openEdit(user) {
     phone:     user.phone ?? '',
     role:      user.roles?.[0]?.name ?? '',
     school_id: user.school_id ?? schoolStore.activeSchoolId ?? '',
+    assignments: (user.teaching ?? []).map(a => `${a.school_class_id}-${a.subject_id}`),
   }
   formError.value = ''
   showForm.value  = true
+  loadAcademics()
 }
 
 async function saveUser() {
@@ -200,6 +228,15 @@ async function saveUser() {
   try {
     const payload = { ...form.value }
     delete payload.password
+    // Only sent when the picker was on screen; otherwise the stored classes stay as they are.
+    if (teachesRole.value && academics.value) {
+      payload.assignments = form.value.assignments.map(key => {
+        const [school_class_id, subject_id] = key.split('-').map(Number)
+        return { school_class_id, subject_id }
+      })
+    } else {
+      delete payload.assignments
+    }
 
     if (editTarget.value) {
       await api.put(`/users/${editTarget.value.id}`, payload)
@@ -208,7 +245,9 @@ async function saveUser() {
     } else {
       await api.post('/users', payload)
       showForm.value = false
-      router.push('/superadmin/roles')
+      // The roles screen is the superadmin's; everyone else stays on the staff list.
+      if (auth.isSuperAdmin && !teachesRole.value) router.push('/superadmin/roles')
+      else await fetchData()
     }
   } catch (e) {
     const errs = e?.response?.data?.errors
@@ -223,75 +262,9 @@ async function saveUser() {
 }
 
 // ── School Access (multi-school) ──────────────────────────────────────────────
-const showAccessModal  = ref(false)
-const accessTarget     = ref(null)   // the User object being managed
-const accessData       = ref(null)   // { primary_school_id, has_multi_school, accessible_schools }
-const accessLoading    = ref(false)
-const accessSaving     = ref(false)
-const accessError      = ref('')
-const grantSchoolId    = ref('')
-
-async function openAccess(user) {
-  accessTarget.value    = user
-  showAccessModal.value = true
-  accessLoading.value   = true
-  accessData.value      = null
-  accessError.value     = ''
-  grantSchoolId.value   = ''
-  try {
-    const { data } = await api.get(`/user-school-access/${user.id}`)
-    accessData.value  = data
-    // Auto-select the first grantable school so the user doesn't have to
-    // manually touch the dropdown before clicking Grant.
-    grantSchoolId.value = grantableSchools.value[0]?.id ?? ''
-  } finally {
-    accessLoading.value = false
-  }
-}
-
-async function grantAccess() {
-  if (!grantSchoolId.value) return
-  accessError.value  = ''
-  accessSaving.value = true
-  try {
-    const { data } = await api.post('/user-school-access', {
-      user_id:   accessTarget.value.id,
-      school_id: Number(grantSchoolId.value),
-    })
-    accessData.value    = { ...accessData.value, ...data }
-    grantSchoolId.value = grantableSchools.value[0]?.id ?? ''
-    await fetchData()
-  } catch (e) {
-    accessError.value = e?.response?.data?.message || 'Hitilafu wakati wa kutoa ruhusa'
-  } finally {
-    accessSaving.value = false
-  }
-}
-
-async function revokeAccess(schoolId) {
-  accessError.value  = ''
-  accessSaving.value = true
-  try {
-    const { data } = await api.delete(`/user-school-access/${accessTarget.value.id}/${schoolId}`)
-    accessData.value    = { ...accessData.value, ...data }
-    grantSchoolId.value = grantableSchools.value[0]?.id ?? ''
-    await fetchData()
-  } catch (e) {
-    accessError.value = e?.response?.data?.message || 'Hitilafu wakati wa kuondoa ruhusa'
-  } finally {
-    accessSaving.value = false
-  }
-}
-
-// Schools the user doesn't already have access to (excluding primary)
-const grantableSchools = computed(() => {
-  if (!accessData.value) return schools.value
-  const already = new Set([
-    accessData.value.primary_school_id,
-    ...accessData.value.accessible_schools.map(s => s.id),
-  ])
-  return schools.value.filter(s => !already.has(s.id))
-})
+const accessTarget     = ref(null)   // the person being managed; null = closed
+const canManageAccess  = ref(false)  // central accounts only — the API decides
+const openAccess       = user => { accessTarget.value = user }
 
 // ── Delete ────────────────────────────────────────────────────────────────────
 const confirmDelete = ref(null)
@@ -315,6 +288,7 @@ async function deleteUser() {
 
 <template>
   <CContainer fluid class="xg-page">
+
 
     <XStats :cards="cards" />
 
@@ -343,7 +317,7 @@ async function deleteUser() {
 
     <XGrid
       v-model:selected-id="selId" :columns="columns" :rows="pageRows" :loading="loading" :menu="menuFor"
-      :min-width="880" :empty="t('staff.noResults')" @open="openEdit"
+      :min-width="960" :empty="t('staff.noResults')" @open="openEdit"
     >
       <template #cell-name="{ row }"><span class="xg-name">{{ row.name }}</span></template>
       <template #cell-role="{ row }">
@@ -353,6 +327,9 @@ async function deleteUser() {
           </CBadge>
         </template>
         <span v-else>—</span>
+      </template>
+      <template #cell-teaching="{ row }">
+        <span :title="teachingText(row)">{{ teachingText(row) || '—' }}</span>
       </template>
       <template #cell-school="{ row }">
         {{ schoolName(row.school_id) }}
@@ -417,75 +394,22 @@ async function deleteUser() {
               </CCol>
             </CRow>
           </CCol>
+          <CCol v-if="teachesRole && hasSubjects" md="12">
+            <CFormLabel class="fw-semibold">{{ t('staff.teaching') }} <span class="text-danger">*</span></CFormLabel>
+            <TeachingPicker v-model="form.assignments" :classes="academics.classes" :subjects="academics.subjects" />
+          </CCol>
         </CRow>
       </CModalBody>
       <CModalFooter>
         <CButton color="secondary" variant="ghost" @click="showForm=false">{{ t('common.cancel') }}</CButton>
-        <CButton color="success" :disabled="saving || !form.name || !form.email || !form.role" @click="saveUser">
+        <CButton color="success" :disabled="saving || !form.name || !form.email || !form.role || needsSubjects" @click="saveUser">
           <CSpinner v-if="saving" size="sm" class="me-1" />
           {{ editTarget ? t('common.saveChanges') : t('staff.add') }}
         </CButton>
       </CModalFooter>
     </CModal>
 
-    <!-- School Access Modal -->
-    <CModal :visible="showAccessModal" @close="showAccessModal=false" backdrop="static">
-      <CModalHeader>
-        <CModalTitle>🏫 {{ t('staff.manageAccess') }} — {{ accessTarget?.name }}</CModalTitle>
-      </CModalHeader>
-      <CModalBody>
-        <CAlert v-if="accessError" color="danger" dismissible class="mb-3" @close="accessError=''">
-          {{ accessError }}
-        </CAlert>
-        <div v-if="accessLoading" class="text-center py-4"><CSpinner /></div>
-        <template v-else-if="accessData">
-          <!-- Primary school (always, cannot revoke) -->
-          <p class="fw-semibold mb-2">{{ t('staff.primarySchool') }}</p>
-          <div class="d-flex align-items-center gap-2 mb-3">
-            <CBadge color="success" class="px-3 py-2" style="font-size:.85rem;">
-              🏠 {{ schoolName(accessData.primary_school_id) }}
-            </CBadge>
-            <span class="text-muted small">{{ t('staff.cannotRevoke') }}</span>
-          </div>
-
-          <!-- Extra granted schools -->
-          <p class="fw-semibold mb-2">{{ t('staff.extraAccess') }}</p>
-          <div v-if="accessData.accessible_schools.length === 0" class="text-muted small mb-3">
-            {{ t('staff.noExtraSchools') }}
-          </div>
-          <div v-else class="d-flex flex-wrap gap-2 mb-3">
-            <div v-for="s in accessData.accessible_schools" :key="s.id"
-              class="d-flex align-items-center gap-2 border rounded px-3 py-1">
-              <span>{{ s.name }}</span>
-              <CButton size="sm" color="danger" variant="ghost"
-                :disabled="accessSaving"
-                @click="revokeAccess(s.id)">✕</CButton>
-            </div>
-          </div>
-
-          <!-- Grant new school -->
-          <div v-if="grantableSchools.length > 0">
-            <p class="fw-semibold mb-2">{{ t('staff.grantSchool') }}</p>
-            <div class="d-flex gap-2">
-              <CFormSelect v-model="grantSchoolId" size="sm" class="flex-grow-1">
-                <option value="">— {{ t('common.selectSchool') }} —</option>
-                <option v-for="s in grantableSchools" :key="s.id" :value="s.id">{{ s.name }}</option>
-              </CFormSelect>
-              <CButton color="success" size="sm"
-                :disabled="!grantSchoolId || accessSaving"
-                @click="grantAccess">
-                <CSpinner v-if="accessSaving" size="sm" class="me-1" />
-                {{ t('staff.grant') }}
-              </CButton>
-            </div>
-          </div>
-          <div v-else class="text-muted small mt-2">{{ t('staff.allSchoolsGranted') }}</div>
-        </template>
-      </CModalBody>
-      <CModalFooter>
-        <CButton color="secondary" variant="ghost" @click="showAccessModal=false">{{ t('common.close') }}</CButton>
-      </CModalFooter>
-    </CModal>
+    <SchoolAccessModal :user="accessTarget" :schools="schools" @close="accessTarget=null" @changed="fetchData" />
 
     <!-- Delete Confirm Modal -->
     <CModal :visible="!!confirmDelete" @close="confirmDelete=null" size="sm">
@@ -503,6 +427,6 @@ async function deleteUser() {
 </template>
 
 <style scoped>
-/* Six role cards must sit on one row from 1024px up. */
-.xg-page :deep(.xg-stat) { min-width: 135px; }
+/* The total and six role cards sit on one row from 1024px up. */
+.xg-page :deep(.xg-stat) { min-width: 116px; }
 </style>

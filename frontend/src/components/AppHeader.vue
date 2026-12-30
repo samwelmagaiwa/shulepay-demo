@@ -27,14 +27,14 @@ const notifications = useNotificationsStore()
 const isStudentsActive  = computed(() => ['/wanafunzi', '/walezi', '/wanafunzi/clearance', '/admin/bulk-import'].some(p => route.path.startsWith(p)))
 const isFinanceActive   = computed(() => ['/ada-madeni', '/installments', '/malipo/rekodi', '/ada'].some(p => route.path.startsWith(p)))
 const isExpensesActive  = computed(() => ['/matumizi', '/payroll', '/wasambazaji', '/mali', '/bajeti', '/malipo/refunds'].some(p => route.path.startsWith(p)))
-const isSchuleActive    = computed(() => ['/mahudhurio', '/mitihani', '/usafiri', '/inventory', '/stationary', '/my-payslips'].some(p => route.path.startsWith(p)))
+const isSchuleActive    = computed(() => ['/my-classes', '/mahudhurio', '/mitihani', '/usafiri', '/inventory', '/stationary', '/my-payslips'].some(p => route.path.startsWith(p)))
 const showExams         = computed(() => sub.isPro && canEnterMarks(auth.role))
 const isAdminActive     = computed(() => ['/admin/schools', '/admin/wafanyakazi', '/admin/access', '/admin/rollover', '/admin/academic-years', '/admin/terms', '/admin/branding', '/admin/session-timeout', '/audit', '/superadmin/users', '/superadmin/roles'].some(p => route.path.startsWith(p)))
 const isPlatformActive  = computed(() => ['/superadmin/subscriptions', '/superadmin/agreements', '/superadmin/sms-service', '/superadmin/registration-requests', '/superadmin/company-profile', '/superadmin/schools'].some(p => route.path.startsWith(p)))
 
 // Which menu entry is the page we are on: the longest menu path that matches, so
 // /wanafunzi/duplicates lights up "Duplicates" and not also "Student list".
-const NAV_PATHS = ['/superadmin/registration-requests', '/superadmin/company-profile', '/superadmin/subscriptions', '/superadmin/sms-service', '/admin/session-timeout', '/superadmin/agreements', '/admin/academic-years', '/wanafunzi/duplicates', '/matumizi/petty-cash', '/wanafunzi/clearance', '/mahudhurio/historia', '/stationary/manage', '/admin/bulk-import', '/admin/wafanyakazi', '/payroll/employees', '/superadmin/roles', '/superadmin/users', '/stationary/mine', '/admin/branding', '/admin/rollover', '/malipo/refunds', '/admin/schools', '/malipo/rekodi', '/installments', '/admin/access', '/admin/terms', '/wasambazaji', '/my-payslips', '/ada-madeni', '/mahudhurio', '/ada/muundo', '/ada/msingi', '/inventory', '/wanafunzi', '/mitihani', '/matumizi', '/usafiri', '/payroll', '/walezi', '/ripoti', '/bajeti', '/audit', '/mali']
+const NAV_PATHS = ['/superadmin/registration-requests', '/superadmin/company-profile', '/superadmin/subscriptions', '/superadmin/sms-service', '/admin/session-timeout', '/superadmin/agreements', '/admin/academic-years', '/wanafunzi/duplicates', '/matumizi/petty-cash', '/wanafunzi/clearance', '/mahudhurio/historia', '/stationary/manage', '/admin/bulk-import', '/admin/wafanyakazi', '/payroll/employees', '/superadmin/roles', '/superadmin/users', '/stationary/mine', '/admin/branding', '/admin/rollover', '/malipo/refunds', '/admin/schools', '/malipo/rekodi', '/installments', '/admin/access', '/admin/terms', '/wasambazaji', '/my-payslips', '/ada-madeni', '/mahudhurio', '/ada/muundo', '/ada/msingi', '/my-classes', '/inventory', '/wanafunzi', '/mitihani', '/matumizi', '/usafiri', '/payroll', '/walezi', '/ripoti', '/bajeti', '/audit', '/mali']
 const currentNavPath = computed(() => NAV_PATHS.find(p => route.path === p || route.path.startsWith(p + '/')) || null)
 const isOn = path => currentNavPath.value === path
 
@@ -235,8 +235,9 @@ function go(path) {
         <!-- School Life: everyone except parent -->
         <template v-if="!auth.isParent">
           <div class="text-muted small fw-bold px-2 mt-2 mb-1 text-uppercase" style="font-size:.65rem; letter-spacing:.05em;">{{ t('nav.schoolLife') }}</div>
-          <RouterLink v-if="sub.isPro" class="btn btn-ghost-secondary text-start" to="/mahudhurio" @click="mobileNavOpen=false">📋 {{ t('nav.attendance') }}</RouterLink>
-          <RouterLink v-if="sub.isPro" class="btn btn-ghost-secondary text-start" to="/mahudhurio/historia" @click="mobileNavOpen=false">📈 {{ t('nav.attendanceHistory') }}</RouterLink>
+          <RouterLink v-if="sub.isPro && auth.teaches" class="btn btn-ghost-secondary text-start" to="/my-classes" @click="mobileNavOpen=false">🧑‍🏫 {{ t('nav.myClasses') }}</RouterLink>
+          <RouterLink v-if="sub.isPro && !auth.isSubjectTeacher" class="btn btn-ghost-secondary text-start" to="/mahudhurio" @click="mobileNavOpen=false">📋 {{ t('nav.attendance') }}</RouterLink>
+          <RouterLink v-if="sub.isPro && !auth.isSubjectTeacher" class="btn btn-ghost-secondary text-start" to="/mahudhurio/historia" @click="mobileNavOpen=false">📈 {{ t('nav.attendanceHistory') }}</RouterLink>
           <RouterLink v-if="showExams" class="btn btn-ghost-secondary text-start" to="/mitihani" @click="mobileNavOpen=false">📝 {{ t('nav.exams') }}</RouterLink>
           <RouterLink v-if="(auth.isAccountant || auth.isOwner || auth.isSuperAdmin) && sub.isEnterprise" class="btn btn-ghost-secondary text-start" to="/usafiri" @click="mobileNavOpen=false">🚌 {{ t('nav.transport') }}</RouterLink>
           <RouterLink v-if="(auth.isAccountant || auth.isOwner || auth.isSuperAdmin) && sub.isEnterprise" class="btn btn-ghost-secondary text-start" to="/inventory" @click="mobileNavOpen=false">📦 {{ t('nav.inventory') }}</RouterLink>
@@ -246,8 +247,8 @@ function go(path) {
           <RouterLink v-if="auth.isAccountant || auth.isOwner" class="btn btn-ghost-secondary text-start" to="/ada/msingi" @click="mobileNavOpen=false">💵 {{ t('nav.primaryFees') }}</RouterLink>
         </template>
 
-        <!-- ShuleAI: all non-parent roles -->
-        <RouterLink v-if="!auth.isParent" class="btn btn-ghost-secondary text-start d-flex align-items-center gap-2" to="/ai" @click="mobileNavOpen=false"
+        <!-- ShuleAI: not for parents or plain teachers -->
+        <RouterLink v-if="!auth.isParent && !auth.isSubjectTeacher" class="btn btn-ghost-secondary text-start d-flex align-items-center gap-2" to="/ai" @click="mobileNavOpen=false"
           style="color:#007f3e; font-weight:600;">
           🤖 ShuleAI
         </RouterLink>
@@ -388,8 +389,9 @@ function go(path) {
           <CDropdown variant="nav-item" :caret="false">
             <CDropdownToggle class="fw-semibold px-2" :class="{ 'nav-active': isSchuleActive }" style="font-size:.9rem;">{{ t('nav.schoolLife') }}</CDropdownToggle>
             <CDropdownMenu class="nav-dropdown-menu">
-              <CDropdownItem v-if="sub.isPro" @click="go('/mahudhurio')" :class="{ active: isOn('/mahudhurio') }">📋 {{ t('nav.attendance') }}</CDropdownItem>
-              <CDropdownItem v-if="sub.isPro" @click="go('/mahudhurio/historia')" :class="{ active: isOn('/mahudhurio/historia') }">📈 {{ t('nav.attendanceHistory') }}</CDropdownItem>
+              <CDropdownItem v-if="sub.isPro && auth.teaches" @click="go('/my-classes')" :class="{ active: isOn('/my-classes') }">🧑‍🏫 {{ t('nav.myClasses') }}</CDropdownItem>
+              <CDropdownItem v-if="sub.isPro && !auth.isSubjectTeacher" @click="go('/mahudhurio')" :class="{ active: isOn('/mahudhurio') }">📋 {{ t('nav.attendance') }}</CDropdownItem>
+              <CDropdownItem v-if="sub.isPro && !auth.isSubjectTeacher" @click="go('/mahudhurio/historia')" :class="{ active: isOn('/mahudhurio/historia') }">📈 {{ t('nav.attendanceHistory') }}</CDropdownItem>
               <CDropdownItem v-if="showExams" @click="go('/mitihani')" :class="{ active: isOn('/mitihani') }">📝 {{ t('nav.exams') }}</CDropdownItem>
               <CDropdownItem v-if="auth.isAcademicPri || auth.isAcademicSec" @click="go('/admin/academic-years')" :class="{ active: isOn('/admin/academic-years') }">📅 {{ t('nav.academicYears') }}</CDropdownItem>
               <CDropdownItem v-if="auth.isAcademicPri || auth.isAcademicSec" @click="go('/admin/terms')" :class="{ active: isOn('/admin/terms') }">🗓️ {{ t('nav.terms') }}</CDropdownItem>
@@ -517,8 +519,9 @@ function go(path) {
               <div class="more-group" @click.stop="moreOpenSub = moreOpenSub === 'school' ? null : 'school'">
                 <div class="more-group-toggle" :class="{ 'is-active': isSchuleActive }"><CIcon icon="cilSchool" class="me-2" />{{ t('nav.schoolLife') }} <span class="more-arrow">›</span></div>
                 <div v-show="moreOpenSub === 'school'" class="more-sub-menu">
-                  <div v-if="sub.isPro" class="more-sub-item" :class="{ active: isOn('/mahudhurio') }" @click="go('/mahudhurio'); moreOpen=false">📋 {{ t('nav.attendance') }}</div>
-                  <div v-if="sub.isPro" class="more-sub-item" :class="{ active: isOn('/mahudhurio/historia') }" @click="go('/mahudhurio/historia'); moreOpen=false">📈 {{ t('nav.attendanceHistory') }}</div>
+                  <div v-if="sub.isPro && auth.teaches" class="more-sub-item" :class="{ active: isOn('/my-classes') }" @click="go('/my-classes'); moreOpen=false">🧑‍🏫 {{ t('nav.myClasses') }}</div>
+                  <div v-if="sub.isPro && !auth.isSubjectTeacher" class="more-sub-item" :class="{ active: isOn('/mahudhurio') }" @click="go('/mahudhurio'); moreOpen=false">📋 {{ t('nav.attendance') }}</div>
+                  <div v-if="sub.isPro && !auth.isSubjectTeacher" class="more-sub-item" :class="{ active: isOn('/mahudhurio/historia') }" @click="go('/mahudhurio/historia'); moreOpen=false">📈 {{ t('nav.attendanceHistory') }}</div>
                   <div v-if="showExams" class="more-sub-item" :class="{ active: isOn('/mitihani') }" @click="go('/mitihani'); moreOpen=false">📝 {{ t('nav.exams') }}</div>
                   <div v-if="(auth.isAccountant || auth.isOwner || auth.isSuperAdmin) && sub.isEnterprise" class="more-sub-item" :class="{ active: isOn('/usafiri') }" @click="go('/usafiri'); moreOpen=false">🚌 {{ t('nav.transport') }}</div>
                   <div v-if="(auth.isAccountant || auth.isOwner || auth.isSuperAdmin) && sub.isEnterprise" class="more-sub-item" :class="{ active: isOn('/inventory') }" @click="go('/inventory'); moreOpen=false">📦 {{ t('nav.inventory') }}</div>
@@ -618,7 +621,7 @@ function go(path) {
 
         <!-- ShuleAI button (hidden from parents) -->
         <RouterLink
-          v-if="!auth.isParent"
+          v-if="!auth.isParent && !auth.isSubjectTeacher"
           to="/ai"
           class="ai-nav-btn nav-link d-flex align-items-center gap-1"
           :title="'ShuleAI — ask anything'"

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\School;
 use App\Models\Subscription;
 use Closure;
 use Illuminate\Http\Request;
@@ -39,33 +40,26 @@ class PlanGate
             return $next($request); // non-tenant context, no gate
         }
 
-        $sub = Subscription::where('school_id', $school->id)->first();
+        $current = self::refusedPlan($school, $requiredPlan);
 
-        if (! $sub || $sub->status === 'trial') {
-            // Trial access is gated by the plan assigned at provisioning (not always basic)
-            $trialPlan = $sub?->plan ?? 'basic';
-            if ($this->planRank($requiredPlan) > $this->planRank($trialPlan)) {
-                return $this->deny($requiredPlan, $trialPlan);
-            }
-
-            return $next($request);
-        }
-
-        // Intro offer: first 30 days of paid subscription → full access
-        if ($sub->inIntroOffer()) {
-            return $next($request);
-        }
-
-        if ($this->planRank($requiredPlan) > $this->planRank($sub->plan ?? 'basic')) {
-            return $this->deny($requiredPlan, $sub->plan ?? 'basic');
-        }
-
-        return $next($request);
+        return $current === null ? $next($request) : $this->deny($requiredPlan, $current);
     }
 
-    private function planRank(string $plan): int
+    /** The school's plan when it falls short of $requiredPlan; null when the feature is included. */
+    public static function refusedPlan(School $school, string $requiredPlan): ?string
     {
-        return self::PLAN_RANK[$plan] ?? 1;
+        $sub = Subscription::where('school_id', $school->id)->first();
+        $trial = ! $sub || $sub->status === 'trial';
+
+        // Intro offer: first 30 days of paid subscription → full access
+        if (! $trial && $sub->inIntroOffer()) {
+            return null;
+        }
+
+        // Trial access is gated by the plan assigned at provisioning (not always basic)
+        $plan = $sub?->plan ?? 'basic';
+
+        return (self::PLAN_RANK[$requiredPlan] ?? 1) > (self::PLAN_RANK[$plan] ?? 1) ? $plan : null;
     }
 
     private function deny(string $required, string $current): Response

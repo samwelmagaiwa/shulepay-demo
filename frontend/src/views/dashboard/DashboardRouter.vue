@@ -18,6 +18,8 @@ const ACADEMIC_ROLES = ['headmaster', 'academic_pri', 'academic_sec']
 const dashboardComponent = computed(() => {
   const role = auth.role
   if (!role) return null // still loading from fetchMe
+  // A subject teacher's home is their own classes; the dashboards show school-wide figures.
+  if (role === 'teacher') return defineAsyncComponent(() => import('../teaching/MyClassesView.vue'))
   if (TEACHER_ROLES.includes(role)) return defineAsyncComponent(() => import('./TeacherDashboard.vue'))
   if (ACADEMIC_ROLES.includes(role)) return defineAsyncComponent(() => import('./AcademicDashboard.vue'))
   if (role === 'parent') return defineAsyncComponent(() => import('./ParentDashboard.vue'))

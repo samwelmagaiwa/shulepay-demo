@@ -219,7 +219,7 @@ async function loadSchoolAccessData(userId) {
   try {
     const [schoolsRes, accessRes] = await Promise.all([
       api.get('/auth/schools'),
-      api.get(`/user-school-access/${userId}`),
+      api.get(`/superadmin/user-school-access/${userId}`),
     ])
     allSchools.value = schoolsRes.data
     userGrantedSchools.value = accessRes.data.accessible_schools.map(s => s.id)
@@ -237,16 +237,16 @@ async function toggleSchoolAccess(school) {
   schoolGranting.value = school.id
   try {
     if (alreadyGranted) {
-      await api.delete(`/user-school-access/${selectedUser.value.id}/${school.id}`)
+      await api.delete(`/superadmin/user-school-access/${selectedUser.value.id}/${school.id}`)
       userGrantedSchools.value = userGrantedSchools.value.filter(id => id !== school.id)
       // If no schools remain, the backend auto-revokes multi_school — reflect in UI
       if (userGrantedSchools.value.length === 0) {
         userPerms.value = new Set([...userPerms.value].filter(p => p !== 'multi_school'))
       }
     } else {
-      const { data } = await api.post('/user-school-access', {
+      const { data } = await api.post('/superadmin/user-school-access', {
         user_id: selectedUser.value.id,
-        school_id: school.id,
+        grant_school_id: school.id,
       })
       userGrantedSchools.value = data.accessible_schools.map(s => s.id)
       // Backend auto-grants multi_school — reflect in UI
@@ -469,14 +469,14 @@ async function deleteRole() {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const SYSTEM_ROLES = ['superadmin', 'admin', 'accountant', 'parent',
                       'teacher_pri', 'teacher_sec', 'head_teacher', 'headmaster',
-                      'academic_pri', 'academic_sec']
+                      'academic_pri', 'academic_sec', 'teacher']
 
 function isSystem(role) { return SYSTEM_ROLES.includes(role.name) }
 
 function roleBadgeColor(name) {
   const map = {
     superadmin: 'danger', admin: 'success', accountant: 'info',
-    teacher_pri: 'primary', teacher_sec: 'primary', head_teacher: 'primary', headmaster: 'dark',
+    teacher: 'primary', teacher_pri: 'primary', teacher_sec: 'primary', head_teacher: 'primary', headmaster: 'dark',
     academic_pri: 'warning', academic_sec: 'warning', parent: 'secondary',
   }
   return map[name] ?? 'secondary'

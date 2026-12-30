@@ -2,13 +2,19 @@
 
 namespace App\Http\Controllers\Owner;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\PlanGate;
 use App\Mail\UserAccountCreated;
 use App\Models\School;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Exam\ExamScope;
+use App\Services\Exam\TeacherAssignmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -17,7 +23,7 @@ use Illuminate\Validation\ValidationException;
 class UserController extends Controller
 {
     // Roles any school level can use
-    private const ROLES_ALL = ['accountant'];
+    private const ROLES_ALL = ['accountant', 'teacher'];
 
     // Owner role --" only superadmin may assign this
     private const ROLES_SUPERADMIN_ONLY = ['admin'];
@@ -27,6 +33,8 @@ class UserController extends Controller
 
     // Roles restricted to secondary schools only
     private const ROLES_SECONDARY = ['teacher_sec', 'academic_sec', 'headmaster'];
+
+    public function __construct(private readonly TeacherAssignmentService $assignments) {}
 
     private function allAllowedRoles(): array
     {
@@ -53,7 +61,7 @@ class UserController extends Controller
         return $roles;
     }
 
-    private function validateRoleForSchool(string $role, int $schoolId): void
+    private function validateRoleForSchool(string $role, ?int $schoolId): void
     {
         $school = School::find($schoolId);
         $level = $school?->level?->value;
@@ -69,6 +77,46 @@ class UserController extends Controller
                 'role' => "Role '$role' is only allowed for secondary schools.",
             ]);
         }
+    }
+
+    /** @return array<string, array<int, string>> */
+    private function assignmentRules(): array
+    {
+        return [
+            'assignments' => ['sometimes', 'array', 'max:500'],
+            'assignments.*.school_class_id' => ['required', 'integer'],
+            'assignments.*.subject_id' => ['required', 'integer'],
+        ];
+    }
+
+    /**
+     * The classes and subjects to store for someone in $role, validated. A teacher must be
+     * given at least one as soon as the school has subjects to give.
+     *
+     * Null means there is nothing to store: not a teaching role, or the school's plan has no
+     * academic module.
+     */
+    private function teachingPairs(string $role, ?array $given): ?Collection
+    {
+        if (! in_array($role, UserRole::classroomRoles(), true)) {
+            return null;
+        }
+
+        $school = app()->bound('active_school') ? app('active_school') : null;
+        if ($school && ! auth()->user()?->hasRole('superadmin') && PlanGate::refusedPlan($school, 'pro') !== null) {
+            if ($given) {
+                throw ValidationException::withMessages(['assignments' => __('messages.your_current_plan_does_not_include_this')]);
+            }
+
+            return null;
+        }
+
+        $pairs = $this->assignments->validPairs($given ?? []);
+        if ($pairs->isEmpty() && $this->assignments->hasAssignableSubjects()) {
+            throw ValidationException::withMessages(['assignments' => __('messages.teacher_needs_assignment')]);
+        }
+
+        return $pairs;
     }
 
     /**
@@ -94,6 +142,7 @@ class UserController extends Controller
             ['value' => 'academic_sec', 'label' => 'Academic Coordinator (Sec)',     'levels' => ['secondary'],            'superadmin_only' => false],
             ['value' => 'teacher_pri',  'label' => 'Class Teacher (Primary)',        'levels' => ['primary'],              'superadmin_only' => false],
             ['value' => 'teacher_sec',  'label' => 'Class Teacher (Secondary)',      'levels' => ['secondary'],            'superadmin_only' => false],
+            ['value' => 'teacher',      'label' => 'Teacher',                        'levels' => ['primary', 'secondary'], 'superadmin_only' => false],
         ];
 
         $roles = collect($all)
@@ -109,14 +158,18 @@ class UserController extends Controller
     {
         // Tenant context: all users in this DB belong to this school — no school_id filter needed.
         // Exclude guardian placeholder emails regardless of any erroneously assigned role.
-        $users = User::with('roles')
+        $users = User::with(['roles', 'teachingAssignments.schoolClass', 'teachingAssignments.subject'])
             ->whereHas('roles', fn ($q) => $q->whereIn('name', $this->allAllowedRoles()))
             ->where('email', 'not like', '%@guardian.local')
             ->where('email', 'not like', '%@guardian.com')
             ->orderBy('name')
-            ->paginate(100);
+            ->paginate(100)
+            ->through(fn (User $user) => $this->present($user));
 
-        return response()->json($users);
+        // Multi-school access belongs to central accounts only (see UserSchoolAccessController).
+        return response()->json($users->toArray() + [
+            'can_manage_school_access' => $request->user()->getConnectionName() === config('database.default_central', 'mysql'),
+        ]);
     }
 
     public function store(Request $request): JsonResponse
@@ -126,25 +179,33 @@ class UserController extends Controller
             'email' => 'required|email|unique:users,email',
             'phone' => 'nullable|string|max:20',
             'role' => 'required|string|in:'.implode(',', $this->assignableRoles()),
-        ]);
+        ] + $this->assignmentRules());
 
         $activeSchool = app()->bound('active_school') ? app('active_school') : null;
         $this->validateRoleForSchool($data['role'], $activeSchool?->id);
+        $pairs = $this->teachingPairs($data['role'], $data['assignments'] ?? null);
 
         $tempPassword = 'SHULEPAY';
 
-        $user = User::create([
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'password' => Hash::make($tempPassword),
-            'must_change_password' => true,
-            'phone' => $data['phone'] ?? null,
-        ]);
+        // Account, role and classes together: never a teacher left half set up.
+        $user = DB::transaction(function () use ($data, $tempPassword, $pairs) {
+            $user = User::create([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'password' => Hash::make($tempPassword),
+                'must_change_password' => true,
+                'phone' => $data['phone'] ?? null,
+            ]);
+            $user->syncRoles([$data['role']]);
+            if ($pairs !== null) {
+                $this->assignments->replace($user, $pairs);
+            }
 
-        $user->syncRoles([$data['role']]);
+            return $user;
+        });
 
         AuditLogger::log('user_created', $user, [
-            'after' => ['name' => $user->name, 'email' => $user->email, 'role' => $data['role']],
+            'after' => ['name' => $user->name, 'email' => $user->email, 'role' => $data['role'], 'classes' => $pairs?->count() ?? 0],
         ]);
 
         // Send login credentials to the user's email
@@ -157,6 +218,7 @@ class UserController extends Controller
                 'academic_sec' => 'Academic Coordinator',
                 'teacher_pri' => 'Class Teacher',
                 'teacher_sec' => 'Class Teacher',
+                'teacher' => 'Teacher',
             ];
 
             Mail::to($user->email)->send(new UserAccountCreated(
@@ -171,7 +233,7 @@ class UserController extends Controller
             Log::warning("[UserController] Credentials email failed for {$user->email}: {$e->getMessage()}");
         }
 
-        return response()->json($user->load('roles'), 201);
+        return response()->json($this->present($user->load(['roles', 'teachingAssignments.schoolClass', 'teachingAssignments.subject'])), 201);
     }
 
     public function update(Request $request, User $user): JsonResponse
@@ -186,7 +248,22 @@ class UserController extends Controller
             'password' => 'sometimes|required|string|min:8',
             'phone' => 'nullable|string|max:20',
             'role' => 'sometimes|required|string|in:'.implode(',', $this->assignableRoles()),
-        ]);
+        ] + $this->assignmentRules());
+
+        // Everything is checked before anything is written.
+        $role = $data['role'] ?? $user->roles->first()?->name;
+        $roleChanges = isset($data['role']) && ! $user->hasRole($data['role']);
+        if (isset($data['role'])) {
+            $activeSchool = app()->bound('active_school') ? app('active_school') : null;
+            $this->validateRoleForSchool($data['role'], $activeSchool?->id);
+        }
+        $pairs = null;
+        if ($role && (array_key_exists('assignments', $data) || $roleChanges)) {
+            $pairs = $this->teachingPairs($role, $data['assignments']
+                ?? $user->teachingAssignments()->get(['school_class_id', 'subject_id'])->toArray());
+        }
+        // Somebody who stops teaching keeps no classes behind.
+        $stopsTeaching = $roleChanges && ! in_array($role, UserRole::classroomRoles(), true);
 
         $before = $user->only(['name', 'email']);
 
@@ -201,20 +278,41 @@ class UserController extends Controller
             $user->must_change_password = true;
         }
 
-        $user->save();
-
-        if (isset($data['role'])) {
-            $activeSchool = app()->bound('active_school') ? app('active_school') : null;
-            $this->validateRoleForSchool($data['role'], $activeSchool?->id);
-            $user->syncRoles([$data['role']]);
-        }
+        DB::transaction(function () use ($user, $data, $pairs, $stopsTeaching) {
+            $user->save();
+            if (isset($data['role'])) {
+                $user->syncRoles([$data['role']]);
+            }
+            if ($pairs !== null) {
+                $this->assignments->replace($user, $pairs);
+            } elseif ($stopsTeaching) {
+                $user->teachingAssignments()->delete();
+            }
+        });
 
         AuditLogger::log('user_updated', $user, [
             'before' => $before,
             'after' => $user->fresh()->only(['name', 'email']),
         ]);
 
-        return response()->json($user->load('roles'), 200);
+        return response()->json($this->present($user->load(['roles', 'teachingAssignments.schoolClass', 'teachingAssignments.subject'])), 200);
+    }
+
+    /** A staff member with their classes and subjects in a flat, labelled list. */
+    private function present(User $user): array
+    {
+        return $user->makeHidden('teachingAssignments')->toArray() + [
+            'teaching' => $user->teachingAssignments
+                ->filter(fn ($a) => $a->schoolClass && $a->subject)
+                ->map(fn ($a) => [
+                    'school_class_id' => $a->school_class_id,
+                    'subject_id' => $a->subject_id,
+                    'class' => ExamScope::classLabel($a->schoolClass),
+                    'subject' => $a->subject->name,
+                ])
+                ->values()
+                ->all(),
+        ];
     }
 
     public function destroy(User $user): JsonResponse

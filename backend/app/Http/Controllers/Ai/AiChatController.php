@@ -35,9 +35,14 @@ class AiChatController extends Controller
 
     public function chat(Request $request): JsonResponse
     {
-        $request->validate(['messages' => 'required|array|min:1']);
-
         $user = $request->user();
+        // The assistant reads school-wide records, which parents and subject teachers may not see.
+        abort_if(
+            $user->getRoleNames()->diff(['parent', 'guardian', 'teacher'])->isEmpty(),
+            403,
+            __('messages.you_do_not_have_access_to_this_3')
+        );
+        $request->validate(['messages' => 'required|array|min:1']);
         $school = app()->bound('tenancy.school') ? app('tenancy.school') : null;
         $apiKey = config('services.gemini.key');
 

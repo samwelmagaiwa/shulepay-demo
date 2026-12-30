@@ -1,5 +1,6 @@
 export default {
   nav: {
+    myClasses: 'Madarasa Yangu',
     dashboard:    'Dashibodi',
     students:     'Wanafunzi',
     duplicateStudents: 'Wanafunzi Waliorudiwa',
@@ -865,7 +866,20 @@ export default {
     deleteWarning:      'Mwaka wenye muhula au ankara hauwezi kufutwa.',
     schoolRequired:     'Tafadhali chagua shule',
   },
+  teaching: {
+    classes: 'Madarasa',
+    subjects: 'Masomo',
+    pupils: 'Wanafunzi',
+    average: 'Wastani',
+    classSubject: 'Darasa na somo',
+    search: 'Tafuta mwanafunzi...',
+    gender: 'Jinsia',
+    noClasses: 'Bado hujapangiwa madarasa',
+    noPupils: 'Hakuna wanafunzi',
+    loadFailed: 'Imeshindikana kupakia',
+  },
   staff: {
+    teaching: 'Madarasa na Masomo',
     add:                 'Ongeza Mfanyakazi',
     total:               'Wafanyakazi Wote',
     edit:                'Hariri Mfanyakazi',
@@ -890,6 +904,8 @@ export default {
     grantSchool:         'Toa Ruhusa ya Shule Nyingine',
     grant:               'Ruhusa',
     allSchoolsGranted:   'Shule zote zinapatikana zimesharuhusiwa.',
+    allSchools:          'Shule zote',
+    noCentralAccount:    'Hana akaunti kuu',
   },
   fees: {
     title:       'Muundo wa Ada',
@@ -2880,6 +2896,13 @@ export default {
       areYouSureYouWant: 'Una uhakika unataka kufuta?',
     },
     schoolBranding: {
+      identity: 'Utambulisho wa shule',
+      contacts: 'Mawasiliano',
+      address: 'Anwani',
+      dropLogo: 'Buruta nembo au bofya',
+      saved: 'Utambulisho umehifadhiwa!',
+      failedToSave: 'Imeshindwa kuhifadhi.',
+      failedToRemoveLogo: 'Imeshindwa kuondoa nembo.',
       configureFor: 'Weka mipangilio ya',
       systemDefaultAllSchools: '🌐 Chaguo-msingi la Mfumo (shule zote)',
       loadingConfiguration: 'Inapakia mipangilio…',

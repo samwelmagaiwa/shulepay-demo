@@ -82,6 +82,7 @@ class TenantRolesPermissionsSeeder extends Seeder
                 'exams.view', 'exams.create', 'exams.update',
                 'academics.view',
             ],
+            UserRole::Teacher->value => ['exams.view'],
             UserRole::AcademicPri->value => [
                 'students.view', 'students.create', 'students.update',
                 'enrollments.view', 'enrollments.create', 'enrollments.update',

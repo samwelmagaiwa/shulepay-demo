@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\School;
 use App\Models\Subscription;
+use App\Models\User;
 use App\Services\TenancyManager;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -69,6 +70,15 @@ class InitializeTenancy
             ], 404);
         }
 
+        // The school is named by the client. auth() still reads the central database here, so
+        // a user at this point is a central account: it must be assigned or granted the school.
+        // Tenant tokens do not resolve yet and are bound to their own database anyway; a user
+        // that was loaded from a school database is therefore not judged by central records.
+        $central = auth('sanctum')->user();
+        if ($central && $central->getConnectionName() !== 'tenant' && ! $this->mayEnter($central, $school)) {
+            return response()->json(['message' => __('messages.you_do_not_have_access_to_this_3')], 403);
+        }
+
         // Make the resolved school available to controllers (e.g. SubscriptionStatusController)
         $request->attributes->set('tenant_school', $school);
 
@@ -90,6 +100,21 @@ class InitializeTenancy
         $request->request->remove('school_id');
 
         return $next($request);
+    }
+
+    private function mayEnter(User $user, School $school): bool
+    {
+        if ($user->hasRole('superadmin')) {
+            return true;
+        }
+
+        // A parent's records are keyed by user id, and inside a school a central id belongs
+        // to somebody else: parents only ever enter with the school's own account.
+        if ($user->getRoleNames()->diff(['parent', 'guardian'])->isEmpty()) {
+            return false;
+        }
+
+        return $user->canAccessSchool((int) $school->id);
     }
 
     /**

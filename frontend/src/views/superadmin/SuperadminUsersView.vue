@@ -403,7 +403,7 @@ async function doDelete() {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function roleBadgeColor(name) {
   const m = { superadmin:'danger', admin:'success', accountant:'info',
-    teacher_pri:'primary', teacher_sec:'primary', head_teacher:'primary', headmaster:'dark',
+    teacher:'primary', teacher_pri:'primary', teacher_sec:'primary', head_teacher:'primary', headmaster:'dark',
     academic_pri:'warning', academic_sec:'warning', parent:'secondary' }
   return m[name] ?? 'secondary'
 }

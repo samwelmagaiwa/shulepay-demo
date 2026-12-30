@@ -46,6 +46,7 @@ use App\Http\Controllers\Api\Exam\MarksController;
 use App\Http\Controllers\Api\Exam\ParentResultController;
 use App\Http\Controllers\Api\Exam\SubjectController;
 use App\Http\Controllers\Api\Exam\TeacherAssignmentController;
+use App\Http\Controllers\Api\Exam\TeachingController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
@@ -198,22 +199,32 @@ Route::middleware(['auth:sanctum', EnforcePermissions::class])->group(function (
     // These sit outside the finance-staff group below: teachers are the people who
     // enter marks, so the module cannot be reachable only by accountants.
     Route::middleware('plan:pro')->group(function () {
-        // Teaching staff read setup data, enter marks and view results.
-        Route::middleware('role:'.UserRole::guard(UserRole::examStaff()))->group(function () {
+        // Entering marks: every teaching role. A teacher (and a class teacher) is limited to
+        // the classes and subjects assigned to them, checked in MarksService.
+        Route::middleware('role:'.UserRole::guard([...UserRole::examStaff(), UserRole::Teacher->value]))->group(function () {
             Route::get('subjects', [SubjectController::class, 'index']);
             Route::get('grading-scale', [GradingScaleController::class, 'show']);
             Route::get('class-subjects', [ClassSubjectController::class, 'index']);
-
-            Route::get('exams/readiness', [ExamController::class, 'readiness']);
             Route::get('exams/my-assignments', [TeacherAssignmentController::class, 'mine']);
-            Route::get('exams/combined', [ExamAnalysisController::class, 'combined']);
             Route::get('exams', [ExamController::class, 'index']);
-            Route::get('exams/{exam}', [ExamController::class, 'show']);
+            Route::get('exams/{exam}', [ExamController::class, 'show'])->whereNumber('exam');
             Route::get('exams/{exam}/marks', [MarksController::class, 'show']);
             Route::put('exams/{exam}/marks', [MarksController::class, 'update']);
             Route::post('exams/{exam}/marks/submit', [MarksController::class, 'submit']);
             Route::get('exams/{exam}/marks/template', [MarksController::class, 'template']);
             Route::post('exams/{exam}/marks/import', [MarksController::class, 'import']);
+        });
+
+        // "My classes": the signed-in teacher's own pupils in their own subjects.
+        Route::middleware('role:'.UserRole::guard(UserRole::classroomRoles()))->group(function () {
+            Route::get('my-teaching', [TeachingController::class, 'index']);
+            Route::get('my-teaching/students', [TeachingController::class, 'students']);
+        });
+
+        // Whole-class views: all subjects and all pupils. Not for plain teachers.
+        Route::middleware('role:'.UserRole::guard(UserRole::examStaff()))->group(function () {
+            Route::get('exams/readiness', [ExamController::class, 'readiness']);
+            Route::get('exams/combined', [ExamAnalysisController::class, 'combined']);
             Route::get('exams/{exam}/progress', [ExamController::class, 'progress']);
             Route::get('exams/{exam}/analysis', [ExamAnalysisController::class, 'show']);
             Route::get('exams/{exam}/comments', [ExamCommentController::class, 'index']);
@@ -266,6 +277,7 @@ Route::middleware(['auth:sanctum', EnforcePermissions::class])->group(function (
     Route::middleware('role:'.UserRole::guard([
         ...UserRole::teachingStaff(),
         ...UserRole::financeStaff(),
+        UserRole::Teacher->value,
     ]))->group(function () {
         Route::get('notifications', [NotificationController::class, 'index']);
         Route::post('notifications/mark-all-read', [NotificationController::class, 'markAllRead']);
@@ -651,6 +663,17 @@ Route::middleware(['auth:sanctum', EnforcePermissions::class])->group(function (
         Route::post('users/{user}/deactivate', [SuperadminUserController::class, 'deactivate']);
         Route::post('users/{user}/reactivate', [SuperadminUserController::class, 'reactivate']);
         Route::put('users/{user}/permissions', [SuperadminUserController::class, 'syncPermissions']);
+
+        // Branding for the superadmin: outside tenancy, so the school picked on the page
+        // (school_id) survives and "System Default" is written to the central database.
+        Route::get('branding', [BrandingController::class, 'show']);
+        Route::post('branding', [BrandingController::class, 'update']);
+        Route::delete('branding/logo', [BrandingController::class, 'deleteLogo']);
+
+        // Multi-school access for central accounts (the ids listed on this platform screen).
+        Route::get('user-school-access/{user}', [UserSchoolAccessController::class, 'show']);
+        Route::post('user-school-access', [UserSchoolAccessController::class, 'grant']);
+        Route::delete('user-school-access/{user}/{school}', [UserSchoolAccessController::class, 'revoke']);
         Route::put('users/{user}/restrict', [SuperadminUserController::class, 'restrictPermissions']);
         Route::post('schools/{school}/set-owner', [SuperadminUserController::class, 'setOwner']);
 

@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -92,6 +93,12 @@ class User extends Authenticatable
     public function accessibleSchools(): BelongsToMany
     {
         return $this->belongsToMany(School::class, 'user_school_access')->withTimestamps();
+    }
+
+    /** Classes and subjects this person teaches. */
+    public function teachingAssignments(): HasMany
+    {
+        return $this->hasMany(TeacherAssignment::class);
     }
 
     // ── School-access helpers ─────────────────────────────────────────────────
